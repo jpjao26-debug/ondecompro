@@ -462,10 +462,59 @@ function limparFiltros() {
 }
 
 /* ---------------------------------------------------------------- componentes */
+/* ícone da categoria para produto sem foto (desenhos próprios, traço simples) */
+const ICONES = {
+  sacola: '<path d="M5 8h14l-1 12H6zM9 8V6a3 3 0 0 1 6 0v2"/>',
+  graos: '<path d="M7 4h10l1 4-1 12H7L6 8zM6 8h12"/><circle cx="10" cy="13" r="1"/><circle cx="14" cy="15" r="1"/><circle cx="12" cy="11" r="1"/>',
+  garrafa: '<path d="M10 2h4v4l2 3v12H8V9l2-3zM8 12h8"/>',
+  lata: '<rect x="7" y="4" width="10" height="16" rx="2"/><path d="M7 8h10M7 16h10"/>',
+  leite: '<path d="M8 3h8v3l2 3v12H6V9l2-3zM6 13h12"/>',
+  carne: '<path d="M15 4c3 0 6 3 5 7-1 5-7 9-12 9-3 0-5-2-4-5 1-4 6-11 11-11z"/><circle cx="10" cy="15" r="1.5"/>',
+  fruta: '<path d="M12 7c-4-3-9 0-8 5 1 6 5 9 8 8 3 1 7-2 8-8 1-5-4-8-8-5zM12 7c0-2 1-4 3-4"/>',
+  pao: '<path d="M4 12c0-4 4-6 8-6s8 2 8 6v6H4zM9 9l-1 3M13 9l-1 3M17 9l-1 3"/>',
+  doce: '<circle cx="12" cy="12" r="7"/><circle cx="10" cy="10" r=".8"/><circle cx="14" cy="11" r=".8"/><circle cx="11" cy="14" r=".8"/>',
+  frio: '<path d="M12 3v18M4 7.5l16 9M20 7.5l-16 9M9 4l3 2 3-2M9 20l3-2 3 2"/>',
+  limpeza: '<path d="M9 9h6v12H9zM10 9V6h3l3-2v3h-3M9 13h6"/>',
+  higiene: '<path d="M12 3c3 5 6 8 6 12a6 6 0 0 1-12 0c0-4 3-7 6-12z"/>',
+  bebe: '<circle cx="12" cy="9" r="5"/><path d="M7 21c0-4 2-6 5-6s5 2 5 6M10 9h.01M14 9h.01"/>',
+  pet: '<circle cx="7" cy="10" r="1.6"/><circle cx="11" cy="7" r="1.6"/><circle cx="15" cy="7" r="1.6"/><circle cx="18" cy="11" r="1.6"/><path d="M8 17c0-3 2-5 4-5s4 2 4 5c0 2-2 2-4 2s-4 0-4-2z"/>',
+  casa: '<path d="M4 10l8-6 8 6v10H4zM10 20v-6h4v6"/>',
+};
+const ICONE_POR_PALAVRA = [
+  [/arroz|feij|lentilh|gr[aã]o|farinha|fub[aá]|aveia|milho|a[cç][uú]car|sal\b/, "graos"],
+  [/caf[eé]|ch[aá]\b|achocolat/, "lata"],
+  [/leite|iogurte|queijo|requeij|manteiga|margarina|creme de leite|nata/, "leite"],
+  [/carne|frango|bovin|su[ií]n|lingui|bacon|presunto|salsich|peixe|atum|sardinha|camar/, "carne"],
+  [/biscoit|bolach|chocolat|bala\b|doce|wafer|bombom|gelatina|pudim/, "doce"],
+  [/p[aã]o\b|p[aã]es|bolo|torrada|panetone/, "pao"],
+  [/sorvete|congelad|pizza|lasanha|hamb[uú]rguer|nugget/, "frio"],
+  [/fruta|banana|ma[cç][aã]|laranja|tomate|batata|cebola|alface|legume|verdura|uva\b/, "fruta"],
+  [/[oó]leo|azeite|vinagre|molho|ketchup|maionese/, "garrafa"],
+  [/refrigerante|suco|[aá]gua|cerveja|vinho|energ[eé]tico|bebida/, "garrafa"],
+  [/macarr|massa|espaguete|lam[eé]n|miojo/, "graos"],
+  [/extrato|lata|conserva|milho verde|ervilha/, "lata"],
+];
+const ICONE_POR_CATEGORIA = [
+  [/bebida/, "garrafa"], [/limpeza|descart/, "limpeza"], [/higiene|beleza|sa[uú]de/, "higiene"],
+  [/beb[eê]/, "bebe"], [/pet/, "pet"], [/bazar|utilidade/, "casa"], [/a[cç]ougue|peixaria|carne/, "carne"],
+  [/hortifr/, "fruta"], [/padaria/, "pao"], [/congelad/, "frio"], [/frios|latic/, "leite"],
+  [/doce|bomboniere/, "doce"], [/mercearia|alimento/, "graos"],
+];
+function iconeDe(it) {
+  const n = norm((it && it.n) || ""), c = norm((it && it.c) || "");
+  const cat = ICONE_POR_CATEGORIA.find(([re]) => re.test(c));
+  if (cat && !/alimento|mercearia/.test(c)) return cat[1];
+  const pal = ICONE_POR_PALAVRA.find(([re]) => re.test(n));
+  return pal ? pal[1] : (cat ? cat[1] : "sacola");
+}
+function semFoto(it, tag = "div") {
+  return `<${tag} class="sem-foto"><svg viewBox="0 0 24 24" aria-hidden="true">${ICONES[iconeDe(it)]}</svg></${tag}>`;
+}
+
 const SVG_CORACAO = `<svg viewBox="0 0 24 24"><path d="M12 20.5s-7-4.3-8.9-8.6C1.7 8.5 3.8 5 7.2 5c1.9 0 3.4 1 4.8 2.6C13.4 6 14.9 5 16.8 5c3.4 0 5.5 3.5 4.1 6.9-1.9 4.3-8.9 8.6-8.9 8.6z"/></svg>`;
 
 function foto(it, cls = "foto") {
-  return it.f ? `<img class="${cls}" src="${esc(it.f)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<div class="sem-foto"></div>`;
+  return it.f ? `<img class="${cls}" src="${esc(it.f)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : semFoto(it);
 }
 // versão maior da foto para o zoom (o Shibata entrega 500x500 no mesmo endereço)
 const fotoGrande = (u) => String(u || "").replace("/250x250/", "/500x500/");
@@ -510,7 +559,7 @@ function card(it) {
 function itemLista(it, m, direita, sub) {
   return `
   <div class="item-lista" data-k="${esc(it.k)}" role="button" tabindex="0">
-    ${it.f ? `<img src="${esc(it.f)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<div class="sem-foto"></div>`}
+    ${it.f ? `<img src="${esc(it.f)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : semFoto(it)}
     <span class="meio"><div class="t">${esc(it.n)}</div><div class="s">${esc(sub || nomeMercado(m))}</div></span>
     <span class="dir">${direita}</span>
     ${controleCard(it.k, "linha")}
@@ -621,6 +670,7 @@ function telaInicio() {
 
   const rel = relampagoHTML();
   partes.push(rel.html);
+  partes.push(`<a class="cartao-resumo" href="resumo.html"><span class="cr-icone" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 8h14l-1 12H6zM9 8V6a3 3 0 0 1 6 0v2M9 13h6M9 16h4"/></svg></span><span class="cr-texto"><b>Compra do mês: qual mercado sai mais barato?</b><small>Veja o resumo da semana com a lista somada em cada mercado</small></span><span class="cr-seta" aria-hidden="true">›</span></a>`);
   partes.push(secaoFavs());
 
   const baratos = (FEED.mais_baratos || []).map((k) => MAPA.get(k)).filter(Boolean).slice(0, 20);
@@ -649,12 +699,24 @@ function telaInicio() {
         const it = e.k ? MAPA.get(e.k) : null;
         const nome = [e.produto, e.marca, e.tamanho].filter(Boolean).join(" · ");
         const img = (it && it.f) || e.foto;
-        return `<div class="item-lista" role="button" tabindex="0" ${it ? `data-k="${esc(it.k)}"` : `data-encarte="${esc(e.img)}"`}>${img ? `<img src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<span class="sem-foto"></span>`}<span class="meio"><div class="t">${esc(nome)}</div><div class="s">${esc(nomeMercado(e.m))}${e.condicao ? " · " + esc(e.condicao) : ""}</div></span><span class="dir"><div class="queda">${R(e.preco)}</div>${e.preco_normal ? `<div class="s"><span class="de">${R(e.preco_normal)}</span></div>` : ""}</span>${it ? controleCard(it.k, "linha") : ""}</div>`;
+        return `<div class="item-lista" role="button" tabindex="0" ${it ? `data-k="${esc(it.k)}"` : `data-encarte="${esc(e.img)}"`}>${img ? `<img src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : (it ? semFoto(it, "span") : semFoto({n: nome}, "span"))}<span class="meio"><div class="t">${esc(nome)}</div><div class="s">${esc(nomeMercado(e.m))}${e.condicao ? " · " + esc(e.condicao) : ""}</div></span><span class="dir"><div class="queda">${R(e.preco)}</div>${e.preco_normal ? `<div class="s"><span class="de">${R(e.preco_normal)}</span></div>` : ""}</span>${it ? controleCard(it.k, "linha") : ""}</div>`;
       }).join("")
     }</div></section>`);
   }
   if (!baratos.length && !baixaram.length && !promos.length) partes.push(`<p class="vazio">Ainda não há comparações. Elas aparecem depois da primeira coleta completa.</p>`);
+  partes.push(rodapeApp());
   return partes.join("");
+}
+
+function rodapeApp() {
+  const ads = document.querySelector('meta[name="google-adsense-account"]');
+  const email = (document.querySelector('meta[name="oc-email"]') || {}).content;
+  const corpo = "Escreva aqui sua sugestão, dúvida ou o erro que encontrou.\n\nSe for preço errado, diga o produto e o mercado.\n\n";
+  const feedback = email ? `<a class="botao-feedback" href="mailto:${esc(email)}?subject=${encodeURIComponent("Feedback do OndeCompro?")}&body=${encodeURIComponent(corpo)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H8l-4 4z"/><path d="M8 9h8M8 12h5"/></svg>Mandar sugestão ou avisar um erro</a>` : "";
+  return `<footer class="rodape-app">${feedback}
+    <nav><a href="sobre.html">Sobre</a><a href="resumo.html">Resumo da semana</a><a href="dicas.html">Dicas</a><a href="perguntas.html">Perguntas</a><a href="privacidade.html">Privacidade</a>${ads ? `<a href="#" data-cookies>Cookies</a>` : ""}</nav>
+    <p>Preços publicados pelos próprios mercados na internet. Podem mudar e ser diferentes na loja. O OndeCompro? não é afiliado a nenhum supermercado.</p>
+  </footer>`;
 }
 
 function grade(lista, mostrar, qual) {
@@ -747,7 +809,7 @@ function telaCarrinho() {
     ${c.itens.length ? `<div class="lista">${c.itens.map((x) => {
       const m = x.melhor, varios = Object.keys(x.it.o).length > 1;
       return `<div class="item-lista" data-k="${esc(x.k)}" role="button" tabindex="0">
-        ${x.it.f ? `<img src="${esc(x.it.f)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<div class="sem-foto"></div>`}
+        ${x.it.f ? `<img src="${esc(x.it.f)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : semFoto(x.it)}
         <span class="meio"><div class="t">${esc(x.it.n)}</div><div class="s">${R(m.p)}${porKg(x.it) ? "/kg" : " cada"} no ${esc(nomeMercado(m.m))}${varios ? " · mais barato" : ""}</div></span>
         ${controleCard(x.k, "linha")}</div>`;
     }).join("")}</div>` : ""}
@@ -830,7 +892,7 @@ function detalhe(k, origem = null) {
   const q = qtdCarrinho(k);
   const n = ofs.length + 1;
   $("#folha-conteudo").innerHTML = `
-    <div class="det-topo anima" style="--i:0">${it.f ? `<button class="det-foto" data-zoom="${esc(it.f)}" aria-label="Ampliar a foto"><img src="${esc(it.f)}" alt="" referrerpolicy="no-referrer"><span class="lupa" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M10 4a6 6 0 1 0 3.5 10.9l4.3 4.3 1.4-1.4-4.3-4.3A6 6 0 0 0 10 4zm0 2a4 4 0 1 1 0 8 4 4 0 0 1 0-8zm-1 1.5h2v1.5h1.5v2H11v1.5H9V11H7.5V9H9z"/></svg></span></button>` : `<div class="sem-foto"></div>`}
+    <div class="det-topo anima" style="--i:0">${it.f ? `<button class="det-foto" data-zoom="${esc(it.f)}" aria-label="Ampliar a foto"><img src="${esc(it.f)}" alt="" referrerpolicy="no-referrer"><span class="lupa" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M10 4a6 6 0 1 0 3.5 10.9l4.3 4.3 1.4-1.4-4.3-4.3A6 6 0 0 0 10 4zm0 2a4 4 0 1 1 0 8 4 4 0 0 1 0-8zm-1 1.5h2v1.5h1.5v2H11v1.5H9V11H7.5V9H9z"/></svg></span></button>` : semFoto(it)}
       <div><h3>${esc(it.n)}</h3><div class="unit">${esc(it.c)}${it.mc ? " · " + esc(it.mc) : ""}</div></div></div>
     ${ofs.length === 1 ? `<p class="unit">Só encontrado no ${esc(nomeMercado(ofs[0][0]))} hoje.</p>` : ""}
     ${linhas}
@@ -1129,7 +1191,7 @@ function mostrarSugestoes() {
   const comeca = (it) => (norm(it.n).startsWith(termos[0]) ? 1 : 0);
   const top = achados.slice().sort((a, b) => (comeca(b) - comeca(a)) || (nm(b) - nm(a)) || (a.n.length - b.n.length)).slice(0, 6);
   caixa.innerHTML = top.map((it, i) => `<button class="sug" data-sug-k="${esc(it.k)}" style="--i:${i}">
-      ${it.f ? `<img src="${esc(it.f)}" alt="" referrerpolicy="no-referrer">` : `<span class="sem-foto"></span>`}
+      ${it.f ? `<img src="${esc(it.f)}" alt="" referrerpolicy="no-referrer">` : semFoto(it, "span")}
       <span class="sn">${marcar(it.n, termos)}</span>
       <span class="sp">${nm(it) > 1 ? `${nm(it)} mercados` : esc(nomeMercado(Object.keys(it.o)[0]))}<b>${R(it._min)}</b></span></button>`).join("")
     + `<button class="sug-todos" data-sug-fechar>Ver ${achados.length === 1 ? "o resultado" : `os ${achados.length.toLocaleString("pt-BR")} resultados`}</button>`;

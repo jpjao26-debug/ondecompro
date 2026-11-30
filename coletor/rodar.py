@@ -12,11 +12,12 @@ from pathlib import Path
 import hashlib
 import re
 
-from . import comparar, conde, ler_encartes, maximo, paodeacucar, semar, shibata, tenda
+from . import comparar, ler_encartes, maximo, paodeacucar, semar, shibata, tenda
 from .comum import DADOS, RAIZ, ler_json, log, salvar_json, sem_acento
 
-COLETORES = {"tenda": tenda, "shibata": shibata, "semar": semar, "maximo": maximo, "conde": conde, "pao": paodeacucar}
-SO_ENCARTE = {"maximo", "conde"}  # não vende online: o preço vem só do encarte
+# o Conde (posts do Instagram) saiu: os termos do Instagram não permitem coleta automática
+COLETORES = {"tenda": tenda, "shibata": shibata, "semar": semar, "maximo": maximo, "pao": paodeacucar}
+SO_ENCARTE = {"maximo"}  # não vende online: o preço vem só do encarte
 
 
 LOCAIS_CHAVES = [

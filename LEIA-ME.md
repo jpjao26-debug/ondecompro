@@ -74,3 +74,15 @@ Os dois PCs leem e gravam o histórico no mesmo repositório, então um sempre c
 - Se um mercado falhar, o app continua com os preços da coleta anterior dele.
 - Pra rodar na hora: dois cliques em `rodar_agora.bat`.
 - Pra mudar o horário: Agendador de Tarefas do Windows → tarefa **OndeCompro** → Gatilhos.
+
+## Robô na nuvem (GitHub Actions)
+
+Desde 30/11/2026 a coleta pode rodar nos servidores do GitHub, sem usar o PC:
+
+- `ligar_nuvem.bat` — liga (uma vez só). Pede para guardar a chave do Gemini como segredo
+  `GEMINI_API_KEY` no GitHub e envia o robô (`nuvem/robo.yml` vira `.github/workflows/robo.yml`).
+- Roda às 7h, 12h e 18h (horário de Brasília). Dá para rodar na hora em
+  github.com/jpjao26-debug/ondecompro/actions → "Robô de preços" → "Run workflow".
+- Só republica o app quando algum preço mudou.
+- A coleta anterior fica guardada no cache do GitHub; fotos e encartes vêm do próprio app publicado.
+- `desligar_robo_pc.bat` — desliga a tarefa "OndeCompro" do PC depois que a nuvem estiver funcionando.

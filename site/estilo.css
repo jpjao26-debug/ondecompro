@@ -387,3 +387,27 @@ div.voando { background: var(--pri); }
 /* cinco abas: rótulo menor em celular estreito */
 @media (max-width: 360px) { .abas button { font-size: 10px; } }
 .card .selo, .card .coracao { z-index: 3; }
+
+/* produto sem foto: ícone da categoria */
+.sem-foto { display: grid; place-items: center; background: var(--pri-claro, #eef4fb); color: var(--pri, #0d4fa0); }
+.sem-foto svg { width: 46%; height: 46%; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; opacity: .6; }
+.card .sem-foto, .rl .sem-foto, .det-topo .sem-foto, .item-lista .sem-foto, .sug .sem-foto { background: var(--pri-claro, #eef4fb); }
+
+/* cartão do resumo da semana e rodapé com as páginas */
+.cartao-resumo { display: flex; align-items: center; gap: 12px; margin: 14px 0 4px; padding: 14px; border-radius: 16px; text-decoration: none;
+  color: #fff; background: linear-gradient(135deg, var(--pri-escuro, #082652), var(--pri)); box-shadow: 0 6px 18px rgba(13,79,160,.25); }
+.cartao-resumo:active { transform: scale(.98); }
+.cr-icone { flex: none; width: 44px; height: 44px; border-radius: 12px; background: rgba(255,255,255,.16); display: grid; place-items: center; }
+.cr-icone svg { width: 26px; height: 26px; fill: none; stroke: var(--ouro, #f5b301); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.cr-texto { flex: 1; min-width: 0; }
+.cr-texto b { display: block; font-size: 15px; line-height: 1.25; }
+.cr-texto small { display: block; font-size: 12px; opacity: .85; margin-top: 2px; }
+.cr-seta { font-size: 28px; line-height: 1; color: var(--ouro, #f5b301); }
+.rodape-app { margin: 28px 0 10px; padding-top: 16px; border-top: 1px solid var(--linha); color: var(--suave); font-size: 12px; text-align: center; }
+.rodape-app nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; margin-bottom: 8px; }
+.rodape-app a { color: var(--pri); font-weight: 700; font-size: 13px; text-decoration: none; }
+.rodape-app p { margin: 0 auto; max-width: 460px; line-height: 1.4; }
+.botao-feedback { display: inline-flex; align-items: center; gap: 8px; margin: 0 auto 14px; padding: 11px 18px; border-radius: 999px;
+  background: var(--pri); color: #fff !important; font-weight: 800; font-size: 14px; text-decoration: none; box-shadow: 0 4px 12px rgba(13,79,160,.25); }
+.botao-feedback svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.botao-feedback:active { transform: scale(.97); }

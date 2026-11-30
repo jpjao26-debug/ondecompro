@@ -11,7 +11,6 @@ MERCADOS = {
     "shibata": {"nome": "Shibata", "cor": "#0b4ea2"},
     "semar": {"nome": "Semar", "cor": "#d71920"},
     "maximo": {"nome": "Máximo", "cor": "#1f3a93", "obs": "só encarte · Praça 13 de Maio"},
-    "conde": {"nome": "Conde", "cor": "#f26722", "obs": "só encarte (posts do Instagram) · Centro e Itaguá"},
     "pao": {"nome": "Pão de Açúcar", "cor": "#3c8d2f", "obs": "preço de Retire na loja · Rua Guarani (Barra da Lagoa)"},
 }
 
@@ -152,6 +151,11 @@ _MARCA_GENERICA = {"diversos", "diverso", "generico", "generica", "sem marca", "
                    "frios", "peixaria", "granel", "atacadao s/a", "atacadao s.a.", "atacadao",
                    "bandeiras"}
 
+
+# mercados cujas fotos não usamos: o item pega a foto do mesmo produto em outro mercado;
+# se não houver, o app mostra um ícone da categoria. Vazio = usa as fotos de todos.
+# (o Pão de Açúcar voltou a mostrar fotos a pedido do dono; para tirar de novo: {"pao"})
+_SEM_FOTO = set()
 
 # no Shibata o "kg" marca bandeja/peça com peso aproximado: o preço é da embalagem, não do quilo
 _KG_POR_EMBALAGEM = {"shibata", "pao"}
@@ -320,7 +324,7 @@ def montar(brutos, encartes, promos_encarte=None):
             chave_p = ((p.get("unidade") or "") == "kg", p["preco"])
             if not atual or chave_p < ((atual.get("unidade") or "") == "kg", atual["preco"]):
                 por_mercado[p["mercado"]] = p
-        ref = max(ps, key=lambda p: (bool(p.get("foto")), len(p["nome"])))
+        ref = max(ps, key=lambda p: (bool(p.get("foto")) and p["mercado"] not in _SEM_FOTO, len(p["nome"])))
         q, base = tamanho(ref["nome"])
         if _por_quilo(ref):
             q, base = 1.0, "kg"  # vendido por quilo: o preço já é por kg
@@ -345,13 +349,14 @@ def montar(brutos, encartes, promos_encarte=None):
         item = {
             "k": k,
             "n": ref["nome"],
-            "f": ref.get("foto"),
+            "f": ref.get("foto") if ref["mercado"] not in _SEM_FOTO else None,
             "c": ref.get("categoria") or "Outros",
             "q": round(q, 4) if q else None,
             "b": base,
             "o": ofertas,
             "best": melhor,
             "eco": economia,
+            "_ids": {m: p["id"] for m, p in por_mercado.items()},  # só para o resumo; sai antes de salvar
         }
         marca = _marca_do_grupo(ps, vocab_marcas)
         if marca:
@@ -412,6 +417,13 @@ def montar(brutos, encartes, promos_encarte=None):
 def gerar(brutos, encartes, promos_encarte=None):
     itens, feed = montar(brutos, encartes, promos_encarte)
     itens.sort(key=lambda i: (-len(i["o"]), i["c"], i["n"]))
+    try:
+        from . import paginas
+        paginas.gerar(itens, feed, ler_json(DADOS / "historico_precos.json", {}))
+    except Exception as e:  # as páginas de texto nunca podem travar a atualização dos preços
+        log(f"Páginas: falhou ({e})")
+    for i in itens:
+        i.pop("_ids", None)
     salvar_json(SITE_DADOS / "itens.json", {"data": feed["data"], "itens": itens})
     salvar_json(SITE_DADOS / "feed.json", feed)
     log(f"App: {len(itens)} itens, {feed['comparaveis']} comparáveis entre mercados")

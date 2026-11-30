@@ -1,0 +1,4 @@
+# Escreva seu nome e seu e-mail depois do sinal de igual, salve com Ctrl+S e feche.
+# Eles aparecem na politica de privacidade e no contato do app.
+nome = João Pedro Amorim dos Santos	
+email = jpjao26@gmail.com
