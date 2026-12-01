@@ -1,0 +1,12 @@
+Teste na nuvem (servidor do GitHub) — 01/12/2026 13:30
+
+OK   tenda (9 s)
+     {"produtos": 271, "exemplo": [["Arroz Integral Camil 1kg", 6.49], ["Bebida Vegetal A Tal da Castanha Amêndoa 1l", 23.89], ["Bebida Vegetal A Tal da Castanha Caju/Para 1l", 23.89]], "seg_produtos": 9, "encartes": 1, "paginas_encarte": 4, "seg_encartes": 0}
+OK   shibata (65 s)
+     {"produtos": 266, "exemplo": [["Leite Condensado Semidesnatado Zero Lactose Moça Caixa - 395g", 11.99], ["Leite Condensado Semidesnatado Piracanjuba Caixa - 395g", 6.49], ["Leite Condensado Desnatado Light Piracanjuba Caixa - 405g", 8.29]], "seg_produtos": 62, "encartes": 1, "paginas_encarte": 2, "seg_encartes": 3}
+OK   paodeacucar (4 s)
+     {"produtos": 168, "exemplo": [["Melão Verde Em Pedaço 1,1kg", 16.49], ["Castanha Portuguesa 500g", 74.95], ["Brusqueta de Pimentão LA PASTINA 280g", 32.99]], "seg_produtos": 4, "encartes": 0, "paginas_encarte": 0, "seg_encartes": 0}
+OK   semar (89 s)
+     {"produtos": 300, "exemplo": [["Adoçante Tal E Qual Tradicional 60g", 14.99], ["Arroz Selvagem Gourmet Camil 250g", 39.99], ["Arroz Preto Gourmet Camil 250g", 11.99]], "seg_produtos": 59, "encartes": 0, "paginas_encarte": 0, "seg_encartes": 30}
+OK   maximo (1 s)
+     {"produtos": 0, "exemplo": [], "seg_produtos": 0, "encartes": 1, "paginas_encarte": 2, "seg_encartes": 1}
