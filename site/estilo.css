@@ -411,3 +411,32 @@ div.voando { background: var(--pri); }
   background: var(--pri); color: #fff !important; font-weight: 800; font-size: 14px; text-decoration: none; box-shadow: 0 4px 12px rgba(13,79,160,.25); }
 .botao-feedback svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .botao-feedback:active { transform: scale(.97); }
+
+/* faixa "Apoio" (patrocinador local) */
+.faixa-apoio { display: flex; align-items: center; gap: 10px; margin: 12px 0 2px; padding: 10px 12px; border-radius: 14px; text-decoration: none;
+  color: var(--texto, #1b2430); background: #fff; border: 1px solid var(--linha, #e3e8ef); box-shadow: 0 2px 8px rgba(8,38,82,.06); }
+.faixa-apoio.vazia { border-style: dashed; background: transparent; box-shadow: none; }
+.faixa-apoio:active { transform: scale(.98); }
+.fa-rotulo { flex: none; font-size: 10px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--suave, #6b7785);
+  border: 1px solid var(--linha, #e3e8ef); border-radius: 6px; padding: 2px 6px; }
+.fa-logo { flex: none; width: 40px; height: 40px; object-fit: contain; border-radius: 8px; }
+.fa-texto { flex: 1; min-width: 0; }
+.fa-texto b { display: block; font-size: 14px; line-height: 1.25; }
+.fa-texto small { display: block; font-size: 12px; color: var(--suave, #6b7785); margin-top: 1px; }
+.fa-seta { font-size: 24px; line-height: 1; color: var(--pri); }
+
+/* cartão do Pix de apoio */
+.cartao-pix { margin: 22px 0 6px; padding: 16px; border-radius: 16px; background: linear-gradient(160deg, #f2f8ff, #fffaf0);
+  border: 1px solid var(--linha, #e3e8ef); }
+.cartao-pix h2 { margin: 0 0 8px; font-size: 17px; color: var(--pri-escuro, #082652); }
+.cartao-pix p { margin: 0 0 8px; font-size: 14px; line-height: 1.45; }
+.pix-corpo { display: flex; align-items: center; gap: 14px; margin: 12px 0 8px; flex-wrap: wrap; }
+.pix-qr { width: 150px; height: 150px; background: #fff; border-radius: 12px; padding: 6px; border: 1px solid var(--linha, #e3e8ef); }
+.pix-acoes { flex: 1; min-width: 170px; }
+.pix-acoes small { display: block; margin-top: 8px; font-size: 12px; color: var(--suave, #6b7785); line-height: 1.4; }
+.botao-pix { border: 0; cursor: pointer; padding: 12px 18px; border-radius: 999px; background: #32bcad; color: #fff; font-weight: 800; font-size: 14px;
+  box-shadow: 0 4px 12px rgba(50,188,173,.3); }
+.botao-pix:active { transform: scale(.97); }
+.pix-obrigado { color: #16794f; }
+.pix-codigo { display: block; margin-top: 6px; padding: 8px; background: #fff; border-radius: 8px; font-size: 11px; word-break: break-all; user-select: all; }
+.pix-rodape { font-size: 12px !important; color: var(--suave, #6b7785); margin: 4px 0 0 !important; }

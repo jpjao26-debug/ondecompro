@@ -286,7 +286,18 @@ function calcularCarrinho() {
 }
 
 /* ---------------------------------------------------------------- dados */
+// patrocinadores (comércio local) da faixa "Apoio" da tela Início: site/patrocinio.json
+let PATROCINIO = [];
+async function carregarPatrocinio() {
+  try {
+    const r = await fetch("patrocinio.json", { cache: "no-cache" });
+    const d = await r.json();
+    PATROCINIO = (d.patrocinadores || []).filter((p) => p && p.nome);
+  } catch (e) { PATROCINIO = []; }
+}
+
 async function carregar() {
+  const patrocinio = carregarPatrocinio();
   try {
     const f = await fetch("dados/feed.json", { cache: "no-cache" });
     FEED = await f.json();
@@ -304,6 +315,7 @@ async function carregar() {
     MAPA.set(it.k, it);
   }
   $("#atualizado").textContent = "Atualizado " + FEED.atualizado;
+  await patrocinio;
   desenhar(true);
   atualizarSelo();
 }
@@ -528,6 +540,11 @@ function melhorAtacado(it) {
   return r;
 }
 
+// empate: todos os mercados com o menor preço aparecem como "mais barato"
+function ehMaisBarato(o, ofs) {
+  return o.p <= ofs[0][1].p + 0.001;
+}
+
 function card(it) {
   const ofs = ofertasOrdenadas(it);
   const multi = ofs.length > 1;
@@ -538,7 +555,7 @@ function card(it) {
     if (pr && pr.preco_de) selo = `<span class="selo vermelho">-${Math.round((pr.preco_de - ofs[0][1].p) / pr.preco_de * 100)}%</span>`;
   }
   const linhas = ofs.map(([m, o], idx) => `
-    <div class="linha-preco ${multi && idx === 0 ? "melhor" : ""}">
+    <div class="linha-preco ${multi && ehMaisBarato(o, ofs) ? "melhor" : ""}">
       <span class="mk">${esc(nomeMercado(m))}</span>
       <span class="v">${o.pr && o.pr.preco_de ? `<span class="de">${R(o.pr.preco_de)}</span>` : ""}${R(o.p)}</span>
     </div>`).join("");
@@ -667,6 +684,7 @@ function telaInicio() {
   const conta = (n) => `<b data-contar="${n}">${n.toLocaleString("pt-BR")}</b>`;
   const chips = Object.entries(FEED.totais || {}).map(([m, n]) => `<span class="chip-info">${esc(nomeMercado(m))}: ${conta(n)} ${soEncarte(m) ? "ofertas" : "produtos"}</span>`).join("");
   partes.push(`<div class="resumo"><span class="chip-info">${conta(FEED.comparaveis || 0)} comparados</span>${chips}</div>`);
+  partes.push(faixaApoio());
 
   const rel = relampagoHTML();
   partes.push(rel.html);
@@ -703,9 +721,65 @@ function telaInicio() {
       }).join("")
     }</div></section>`);
   }
+  partes.push(cartaoPix());
   if (!baratos.length && !baixaram.length && !promos.length) partes.push(`<p class="vazio">Ainda não há comparações. Elas aparecem depois da primeira coleta completa.</p>`);
   partes.push(rodapeApp());
   return partes.join("");
+}
+
+/* faixa "Apoio" (comércio local) — sem patrocinador, convida a anunciar */
+function faixaApoio() {
+  if (!PATROCINIO.length) {
+    return `<a class="faixa-apoio vazia" href="anuncie.html"><span class="fa-rotulo">Apoio</span><span class="fa-texto"><b>Seu comércio aqui</b><small>Anuncie para quem está planejando as compras em Ubatuba</small></span><span class="fa-seta" aria-hidden="true">›</span></a>`;
+  }
+  const p = PATROCINIO[Math.floor(Math.random() * PATROCINIO.length)];
+  const zap = p.whatsapp ? `https://wa.me/${String(p.whatsapp).replace(/\D/g, "")}` : "";
+  const link = p.link || zap || (p.telefone ? `tel:${String(p.telefone).replace(/[^\d+]/g, "")}` : "");
+  const logo = p.logo ? `<img class="fa-logo" src="${esc(p.logo)}" alt="" loading="lazy">` : "";
+  const extra = [p.telefone, p.endereco].filter(Boolean).map(esc).join(" · ");
+  const miolo = `<span class="fa-rotulo">Apoio</span>${logo}<span class="fa-texto"><b>${esc(p.nome)}</b>${p.frase ? `<small>${esc(p.frase)}</small>` : ""}${extra ? `<small class="fa-extra">${extra}</small>` : ""}</span>${link ? `<span class="fa-seta" aria-hidden="true">›</span>` : ""}`;
+  return link ? `<a class="faixa-apoio" href="${esc(link)}" target="_blank" rel="noopener sponsored">${miolo}</a>` : `<div class="faixa-apoio">${miolo}</div>`;
+}
+
+/* cartão "Apoie o OndeCompro?" com Pix (o código vem do pix.txt, pela meta oc-pix) */
+function cartaoPix() {
+  const codigo = (document.querySelector('meta[name="oc-pix"]') || {}).content;
+  if (!codigo) return "";
+  return `<section class="cartao-pix">
+    <h2>Apoie o OndeCompro? <span aria-hidden="true">💚</span></h2>
+    <p>O OndeCompro? é gratuito e independente. Todo dia um robô confere milhares de preços nos sites dos mercados de Ubatuba, e manter isso funcionando tem custos (domínio, servidores, leitura dos encartes) e dá bastante trabalho.</p>
+    <p>Se o app já te ajudou a economizar, considere mandar um <b>Pix de qualquer valor</b>. É o que ajuda a manter o app no ar, gratuito para todo mundo e sem cadastro.</p>
+    <div class="pix-corpo">
+      <img class="pix-qr" src="pix.svg" alt="QR code do Pix de apoio" width="150" height="150" loading="lazy">
+      <div class="pix-acoes">
+        <button type="button" class="botao-pix" data-copiar-pix>Copiar código Pix</button>
+        <small>No app do banco, escolha <b>Pix copia e cola</b> ou leia o QR code. Você escolhe o valor.</small>
+      </div>
+    </div>
+    <p class="pix-obrigado" data-pix-obrigado hidden><b>Código copiado!</b> Muito obrigado pelo apoio, de verdade. 💚</p>
+    <p class="pix-rodape">A todo mundo que já apoiou: obrigado! É isso que mantém o OndeCompro? funcionando.</p>
+  </section>`;
+}
+
+async function copiarPix(botao) {
+  const codigo = (document.querySelector('meta[name="oc-pix"]') || {}).content;
+  if (!codigo) return;
+  let ok = false;
+  try { await navigator.clipboard.writeText(codigo); ok = true; } catch (e) {
+    const t = document.createElement("textarea");
+    t.value = codigo; t.setAttribute("readonly", ""); t.style.position = "fixed"; t.style.opacity = "0";
+    document.body.appendChild(t); t.select();
+    try { ok = document.execCommand("copy"); } catch (e2) { ok = false; }
+    t.remove();
+  }
+  const obrigado = botao.closest(".cartao-pix").querySelector("[data-pix-obrigado]");
+  if (ok) {
+    botao.textContent = "Código copiado ✓";
+    obrigado.hidden = false;
+  } else {
+    obrigado.innerHTML = `Não consegui copiar sozinho. Copie o código abaixo:<br><code class="pix-codigo">${esc(codigo)}</code>`;
+    obrigado.hidden = false;
+  }
 }
 
 function rodapeApp() {
@@ -714,7 +788,7 @@ function rodapeApp() {
   const corpo = "Escreva aqui sua sugestão, dúvida ou o erro que encontrou.\n\nSe for preço errado, diga o produto e o mercado.\n\n";
   const feedback = email ? `<a class="botao-feedback" href="mailto:${esc(email)}?subject=${encodeURIComponent("Feedback do OndeCompro?")}&body=${encodeURIComponent(corpo)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H8l-4 4z"/><path d="M8 9h8M8 12h5"/></svg>Mandar sugestão ou avisar um erro</a>` : "";
   return `<footer class="rodape-app">${feedback}
-    <nav><a href="sobre.html">Sobre</a><a href="resumo.html">Resumo da semana</a><a href="dicas.html">Dicas</a><a href="perguntas.html">Perguntas</a><a href="privacidade.html">Privacidade</a>${ads ? `<a href="#" data-cookies>Cookies</a>` : ""}</nav>
+    <nav><a href="sobre.html">Sobre</a><a href="resumo.html">Resumo da semana</a><a href="dicas.html">Dicas</a><a href="perguntas.html">Perguntas</a><a href="anuncie.html">Anuncie</a><a href="privacidade.html">Privacidade</a>${ads ? `<a href="#" data-cookies>Cookies</a>` : ""}</nav>
     <p>Preços publicados pelos próprios mercados na internet. Podem mudar e ser diferentes na loja. O OndeCompro? não é afiliado a nenhum supermercado.</p>
   </footer>`;
 }
@@ -832,7 +906,7 @@ function telaCarrinho() {
     </div>`).join("")}</section>`);
 
   partes.push(`<section class="secao"><h2>Comprando tudo num mercado só</h2><div class="lista">${c.porMercado.map((r) => {
-    const melhor = completo && r.m === completo.m;
+    const melhor = completo && !r.faltam.length && Math.abs(r.total - completo.total) < 0.005;  // empate: os dois são o mais barato
     const sub = r.faltam.length
       ? `faltam ${r.faltam.length}: ${r.faltam.slice(0, 3).map((it) => esc(curto(it.n))).join(", ")}${r.faltam.length > 3 ? "…" : ""}`
       : (melhor ? "tem tudo · o mais barato" : "tem tudo");
@@ -881,8 +955,8 @@ function detalhe(k, origem = null) {
     if (o.d === false) extras.push(`Sem estoque em ${CIDADE} no site`);
     if ((MERCADOS[m] || {}).obs) extras.push(esc(MERCADOS[m].obs));
     const u = precoUnit(it, o.p);
-    return `<div class="det-mercado anima ${ofs.length > 1 && idx === 0 ? "melhor" : ""}" style="--i:${idx + 1}">
-      <div class="l1"><span class="nm">${esc(nomeMercado(m))}${ofs.length > 1 && idx === 0 ? `<span class="tag-melhor">mais barato</span>` : ""}</span><span class="pr">${R(o.p)}</span></div>
+    return `<div class="det-mercado anima ${ofs.length > 1 && ehMaisBarato(o, ofs) ? "melhor" : ""}" style="--i:${idx + 1}">
+      <div class="l1"><span class="nm">${esc(nomeMercado(m))}${ofs.length > 1 && ehMaisBarato(o, ofs) ? `<span class="tag-melhor">mais barato</span>` : ""}</span><span class="pr">${R(o.p)}</span></div>
       ${u ? `<div class="extra">${u}</div>` : ""}
       ${extras.map((x) => `<div class="extra">${x}</div>`).join("")}
       ${o.n && o.n !== it.n ? `<div class="extra">No site: ${esc(o.n)}</div>` : ""}
@@ -1236,6 +1310,7 @@ document.addEventListener("click", (ev) => {
   let el;
   if (g("[data-fechar-zoom]") || t.id === "zoom") { fecharZoom(); return; }
   if ((el = g("[data-zoom]"))) { abrirZoom(el.dataset.zoom); return; }
+  if ((el = g("[data-copiar-pix]"))) { copiarPix(el); return; }
   if ((el = g("[data-sug-k]"))) {
     const img = el.querySelector("img");
     $("#campo-busca").blur();

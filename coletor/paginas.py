@@ -17,6 +17,8 @@ from .comum import DADOS, RAIZ, ler_json, log, salvar_json, sem_acento
 SITE = RAIZ / "site"
 DOMINIO = "https://ondecomproubatuba.com.br"
 ARQ_CONTATO = RAIZ / "contato.txt"
+ARQ_PIX = RAIZ / "pix.txt"
+CIDADE_PIX = "UBATUBA"
 # número da conta do AdSense ("ca-pub-..."), preenchido quando a conta for criada.
 # Vazio = sem anúncios, sem aviso de cookies e sem ads.txt.
 ADSENSE_ID = "ca-pub-9157128112705083"
@@ -77,6 +79,69 @@ def ler_contato():
 NOME, EMAIL = "", ""
 
 
+# ---------------------------------------------------------------- Pix de apoio
+
+def ler_pix():
+    """Lê a chave Pix do pix.txt (linha "chave = ..."). Vazio = o cartão de apoio não aparece."""
+    if not ARQ_PIX.exists():
+        return ""
+    for linha in ARQ_PIX.read_text(encoding="utf-8-sig", errors="replace").splitlines():
+        if "=" in linha and not linha.strip().startswith("#"):
+            k, v = linha.split("=", 1)
+            if _norm(k).strip() == "chave":
+                v = v.strip()
+                if re.fullmatch(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", v):
+                    return v.lower()  # chave aleatória
+                if re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", v):
+                    return v.lower()  # e-mail
+                tel = re.sub(r"\D", "", v)
+                if 10 <= len(tel) <= 13:
+                    return "+" + (tel if tel.startswith("55") and len(tel) >= 12 else "55" + tel)
+                log("Pix: a chave do pix.txt não parece uma chave Pix válida")
+    return ""
+
+
+def _campo(id_, valor):
+    return f"{id_}{len(valor):02d}{valor}"
+
+
+def _crc16(texto):
+    crc = 0xFFFF
+    for b in texto.encode("utf-8"):
+        crc ^= b << 8
+        for _ in range(8):
+            crc = ((crc << 1) ^ 0x1021) if crc & 0x8000 else crc << 1
+            crc &= 0xFFFF
+    return f"{crc:04X}"
+
+
+def codigo_pix(chave, nome, cidade):
+    """Código "Pix copia e cola" (padrão do Banco Central), sem valor: quem doa escolhe quanto."""
+    nome = re.sub(r"[^A-Za-z0-9 ]", "", sem_acento(nome or "OndeCompro")).strip()[:25] or "OndeCompro"
+    cidade = re.sub(r"[^A-Za-z0-9 ]", "", sem_acento(cidade)).strip().upper()[:15]
+    corpo = (_campo("00", "01") + _campo("26", _campo("00", "br.gov.bcb.pix") + _campo("01", chave))
+             + _campo("52", "0000") + _campo("53", "986") + _campo("58", "BR") + _campo("59", nome)
+             + _campo("60", cidade) + _campo("62", _campo("05", "***")) + "6304")
+    return corpo + _crc16(corpo)
+
+
+def gerar_pix():
+    """Gera o QR code (pix.svg) e devolve o código copia e cola, ou "" se não tiver chave."""
+    chave = ler_pix()
+    alvo = SITE / "pix.svg"
+    if not chave:
+        if alvo.exists():
+            alvo.unlink()
+        return ""
+    codigo = codigo_pix(chave, NOME, CIDADE_PIX)
+    try:
+        import segno
+        segno.make(codigo, error="m").save(str(alvo), kind="svg", scale=6, border=2, dark="#082652", xmldecl=False)
+    except Exception as e:  # sem o QR, o botão de copiar o código continua funcionando
+        log(f"Pix: não consegui gerar o QR code ({e})")
+    return codigo
+
+
 def contato_html():
     return f'<a href="mailto:{esc(EMAIL)}">{esc(EMAIL)}</a>' if EMAIL else "o e-mail de contato (em breve)"
 
@@ -88,7 +153,7 @@ BANDEIRA = ('<svg class="bandeira" viewBox="0 0 30 21" aria-hidden="true">'
             + '<rect width="12.6" height="11.308" fill="#d62828"/><path d="M5.6 1.8h1.4v8.2H5.6zM3.1 4.3h6.4v1.4H3.1z" fill="#f5b301"/></svg>')
 
 MENU = [("sobre.html", "Sobre"), ("resumo.html", "Resumo da semana"), ("dicas.html", "Dicas"),
-        ("perguntas.html", "Perguntas"), ("privacidade.html", "Privacidade")]
+        ("perguntas.html", "Perguntas"), ("anuncie.html", "Anuncie"), ("privacidade.html", "Privacidade")]
 
 
 def _meta_adsense():
@@ -259,6 +324,35 @@ def pagina_perguntas():
     corpo = f"""    <h1>Perguntas frequentes</h1>
 {blocos}"""
     return moldura("perguntas.html", "Perguntas frequentes", "Respostas sobre o OndeCompro?: de onde vêm os preços, atualização, erros e privacidade.", corpo)
+
+
+def pagina_anuncie():
+    if EMAIL:
+        assunto = "Quero anunciar no OndeCompro?"
+        contato = (f'<p><a class="botao" href="mailto:{esc(EMAIL)}?subject={esc(assunto)}">Quero anunciar</a></p>\n'
+                   f'    <p>Ou escreva para {contato_html()} contando o nome do seu comércio e o que você vende.</p>')
+    else:
+        contato = "<p>O contato para anunciar fica disponível em breve.</p>"
+    corpo = f"""    <h1>Anuncie no OndeCompro?</h1>
+    <p>O OndeCompro? é o app gratuito que compara os preços dos supermercados de Ubatuba. Quem abre o app está
+    planejando as compras da casa: moradores da cidade e, na temporada, muita gente que alugou casa e vai fazer a
+    compra da semana.</p>
+
+    <h2>Como é o anúncio</h2>
+    <p>Uma faixa de <b>Apoio</b> na tela inicial do app, logo abaixo do resumo dos mercados, com o nome do seu
+    comércio, uma frase curta, o telefone ou WhatsApp e o link do seu site ou Instagram. A faixa aparece para todo
+    mundo que abre o app.</p>
+
+    <h2>Quem pode anunciar</h2>
+    <p>Comércios e serviços de Ubatuba e região: padaria, açougue, hortifrúti, farmácia, pet shop, gás e água,
+    delivery, restaurante, pousada, imobiliária de temporada, prestadores de serviço…</p>
+    <p class="nota">Para o app continuar neutro, <b>supermercados não anunciam</b>, e nenhum anúncio muda a ordem
+    ou os preços mostrados no app.</p>
+
+    <h2>Como combinar</h2>
+    {contato}
+"""
+    return moldura("anuncie.html", "Anuncie no app", "Anuncie seu comércio no OndeCompro?, o app que compara os preços dos supermercados de Ubatuba.", corpo)
 
 
 def pagina_privacidade():
@@ -478,6 +572,7 @@ def gerar(itens, feed, hist):
         "dicas.html": pagina_dicas(),
         "perguntas.html": pagina_perguntas(),
         "privacidade.html": pagina_privacidade(),
+        "anuncie.html": pagina_anuncie(),
     }
     paginas.update(gerar_resumo(itens, feed, hist))
     for nome, conteudo in paginas.items():
@@ -500,11 +595,14 @@ def gerar(itens, feed, hist):
     index = SITE / "index.html"
     if index.exists():
         h = index.read_text(encoding="utf-8")
-        novo = re.sub(r'\n\s*<meta name="(google-adsense-account|oc-email)"[^>]*>', "", h)
+        novo = re.sub(r'\n\s*<meta name="(google-adsense-account|oc-email|oc-pix)"[^>]*>', "", h)
         if ADSENSE_ID:
             novo = novo.replace('<link rel="manifest"', f'<meta name="google-adsense-account" content="{esc(ADSENSE_ID)}">\n  <link rel="manifest"', 1)
         if EMAIL:  # botão "Mandar sugestão" do app usa este e-mail
             novo = novo.replace('<link rel="manifest"', f'<meta name="oc-email" content="{esc(EMAIL)}">\n  <link rel="manifest"', 1)
+        pix = gerar_pix()
+        if pix:  # cartão "Apoie o OndeCompro?" da tela Início
+            novo = novo.replace('<link rel="manifest"', f'<meta name="oc-pix" content="{esc(pix)}">\n  <link rel="manifest"', 1)
         if novo != h:
             index.write_text(novo, encoding="utf-8", newline="\n")
     log(f"Páginas: {len(paginas)} geradas")

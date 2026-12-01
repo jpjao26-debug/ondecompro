@@ -1,6 +1,6 @@
 /* Service worker: abre rápido e funciona sem internet com os últimos preços baixados. */
-const VERSAO = "oc-v5";
-const BASE = ["./", "index.html", "estilo.css?v=5", "app.js?v=5", "anuncios.js?v=1", "manifest.webmanifest", "icones/icone-192.png"];
+const VERSAO = "oc-v6";
+const BASE = ["./", "index.html", "estilo.css?v=6", "app.js?v=6", "anuncios.js?v=1", "manifest.webmanifest", "icones/icone-192.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(VERSAO).then((c) => c.addAll(BASE)).then(() => self.skipWaiting()));
@@ -17,8 +17,8 @@ self.addEventListener("activate", (e) => {
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   if (url.origin !== location.origin) return; // fotos dos mercados: direto da internet
-  // a página do app e as páginas de texto: tenta a internet primeiro (sem rede, usa a última cópia)
-  if (e.request.mode === "navigate" || /\.(html|xml|txt)$/.test(url.pathname)) {
+  // a página do app, as páginas de texto, o patrocínio e o QR do Pix: tenta a internet primeiro (sem rede, usa a última cópia)
+  if (e.request.mode === "navigate" || /\.(html|xml|txt)$/.test(url.pathname) || /\/(patrocinio\.json|pix\.svg)$/.test(url.pathname)) {
     e.respondWith(
       fetch(e.request).then((r) => {
         const copia = r.clone();
