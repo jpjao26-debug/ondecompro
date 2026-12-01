@@ -9,7 +9,9 @@ O nome do responsável e o e-mail de contato vêm do arquivo contato.txt (na pas
 que o dono preenche com o configurar_contato.bat.
 """
 import html
+import json
 import re
+import sys
 from datetime import datetime, timedelta
 
 from .comum import DADOS, RAIZ, ler_json, log, salvar_json, sem_acento
@@ -25,6 +27,7 @@ ADSENSE_ID = "ca-pub-9157128112705083"
 POLITICA_DATA = "28/11/2026"
 
 # mercados com loja online (entram na compra do mês); o Máximo só tem encarte
+CIDADE = "Ubatuba"
 MERCADOS_CESTA = ["tenda", "shibata", "semar", "pao"]
 
 # itens da compra do mês: (nome na tabela, padrão no nome do produto, tamanho, unidade, palavras proibidas)
@@ -152,7 +155,7 @@ BANDEIRA = ('<svg class="bandeira" viewBox="0 0 30 21" aria-hidden="true">'
             + "".join(f'<rect y="{i * 1.615:.3f}" width="30" height="1.635" fill="{"#0d4fa0" if i % 2 == 0 else "#fff"}"/>' for i in range(13))
             + '<rect width="12.6" height="11.308" fill="#d62828"/><path d="M5.6 1.8h1.4v8.2H5.6zM3.1 4.3h6.4v1.4H3.1z" fill="#f5b301"/></svg>')
 
-MENU = [("sobre.html", "Sobre"), ("resumo.html", "Resumo da semana"), ("dicas.html", "Dicas"),
+MENU = [("sobre.html", "Sobre"), ("resumo.html", "Resumo da semana"), ("precos.html", "Preços"), ("dicas.html", "Dicas"),
         ("perguntas.html", "Perguntas"), ("anuncie.html", "Anuncie"), ("privacidade.html", "Privacidade")]
 
 
@@ -160,7 +163,25 @@ def _meta_adsense():
     return f'\n  <meta name="google-adsense-account" content="{esc(ADSENSE_ID)}">' if ADSENSE_ID else ""
 
 
-def moldura(arquivo, titulo, descricao, corpo):
+def _cabeca_social(url, titulo, descricao, ld=None):
+    """Prévia do link no WhatsApp/Facebook (Open Graph) e dados estruturados para o Google."""
+    img = f"{DOMINIO}/compartilhar/previa.png"
+    tags = (f'\n  <meta property="og:type" content="website">'
+            f'\n  <meta property="og:site_name" content="OndeCompro?">'
+            f'\n  <meta property="og:locale" content="pt_BR">'
+            f'\n  <meta property="og:url" content="{esc(url)}">'
+            f'\n  <meta property="og:title" content="{esc(titulo)}">'
+            f'\n  <meta property="og:description" content="{esc(descricao)}">'
+            f'\n  <meta property="og:image" content="{img}">'
+            f'\n  <meta property="og:image:width" content="1200">'
+            f'\n  <meta property="og:image:height" content="630">'
+            f'\n  <meta name="twitter:card" content="summary_large_image">')
+    for bloco in (ld or []):
+        tags += '\n  <script type="application/ld+json">' + json.dumps(bloco, ensure_ascii=False).replace("</", "<\\/") + "</script>"
+    return tags
+
+
+def moldura(arquivo, titulo, descricao, corpo, ld=None):
     atual = ' aria-current="page"'
     menu = "".join(f'<a href="{a}"{atual if a == arquivo else ""}>{esc(n)}</a>' for a, n in MENU)
     links = " · ".join(f'<a href="{a}">{esc(n)}</a>' for a, n in MENU)
@@ -172,9 +193,9 @@ def moldura(arquivo, titulo, descricao, corpo):
   <meta name="theme-color" content="#082652">
   <title>{esc(titulo)} · OndeCompro? Ubatuba</title>
   <meta name="description" content="{esc(descricao)}">
-  <link rel="canonical" href="{DOMINIO}/{arquivo}">
+  <link rel="canonical" href="{DOMINIO}/{arquivo}">{_cabeca_social(f"{DOMINIO}/{arquivo}", f"{titulo} · OndeCompro?", descricao, ld)}
   <link rel="icon" href="icones/icone-192.png">
-  <link rel="stylesheet" href="paginas.css?v=1">{_meta_adsense()}
+  <link rel="stylesheet" href="paginas.css?v=2">{_meta_adsense()}
 </head>
 <body class="paginas">
   <header class="topo">
@@ -213,7 +234,7 @@ def pagina_sobre(feed):
     quanto custa o que precisa em cada mercado e decide onde comprar, ou se vale dividir a compra.</p>
 
     <h2>De onde vêm os preços</h2>
-    <p>Uma vez por dia, por volta do meio-dia, um programa consulta os preços que os próprios mercados
+    <p>Três vezes por dia (por volta das 7h, 12h e 18h), um programa consulta os preços que os próprios mercados
     publicam na internet, nas lojas online e nos encartes de ofertas. Hoje entram:</p>
     <ul>
       {"".join(lista)}
@@ -293,7 +314,7 @@ def pagina_perguntas():
          "Dos próprios mercados: das lojas online de cada um (loja de Ubatuba) e dos encartes de ofertas publicados "
          "na internet. Veja a lista completa na página <a href=\"sobre.html\">Sobre</a>."),
         ("Com que frequência os preços são atualizados?",
-         "Uma vez por dia, por volta do meio-dia. A data e a hora da última atualização aparecem no topo do app."),
+         "Três vezes por dia, por volta das 7h, 12h e 18h. A data e a hora da última atualização aparecem no topo do app."),
         ("O preço na loja pode ser diferente do app?",
          "Pode. Os mercados mudam preços ao longo do dia, e o preço da loja física nem sempre é igual ao do site. "
          "Vale sempre o preço do mercado na hora da compra."),
@@ -522,10 +543,17 @@ def _html_resumo(snap, nomes, arquivo, atual, anteriores):
         partes.append("<h2>Maiores quedas de preço</h2><p>Produtos que ficaram mais baratos desde a coleta anterior.</p><ul class=\"quedas\">"
                       + "".join(f"<li><b>{esc(q['n'])}</b> no {esc(nome(q['m']))}: de {reais(q['de'])} por {reais(q['por'])} (−{q['pct']}%)</li>" for q in quedas)
                       + "</ul>")
-    partes.append('<p class="nota">Preços das lojas online de cada mercado em Ubatuba, consultados uma vez por dia. O preço do '
+    partes.append('<p class="nota">Preços das lojas online de cada mercado em Ubatuba, consultados três vezes por dia. O preço do '
                   "Pão de Açúcar é o de retirar na loja. Os valores podem mudar e podem ser diferentes na loja física. "
                   "O Máximo não entra na soma porque publica só o encarte de ofertas.</p>")
     partes.append('<p><a class="botao" href="./">Ver todos os preços no app</a></p>')
+    if atual and linhas:
+        partes.append('<h2>Compartilhe</h2><p>Imagens prontas com o ranking da semana para mandar no WhatsApp ou postar:</p>'
+                      '<p class="compartilhar"><a href="compartilhar/compra-do-mes.png" download>'
+                      '<img src="compartilhar/compra-do-mes.png" alt="Ranking da compra do mês para compartilhar" width="216" height="270" loading="lazy"></a>'
+                      '<a href="compartilhar/compra-do-mes-story.png" download>'
+                      '<img src="compartilhar/compra-do-mes-story.png" alt="Ranking da compra do mês para o Status" width="152" height="270" loading="lazy"></a></p>'
+                      '<p class="nota">Toque na imagem para baixar (no celular, segure o dedo na imagem e escolha salvar).</p>')
     if anteriores:
         partes.append("<h2>Semanas anteriores</h2><ul>" + "".join(
             f'<li><a href="{a}">Semana de {_intervalo(k)[0]} a {_intervalo(k)[1]}</a></li>' for k, a in anteriores) + "</ul>")
@@ -554,6 +582,11 @@ def gerar_resumo(itens, feed, hist):
     resumos = dict(sorted(resumos.items())[-104:])  # guarda até 2 anos
     salvar_json(caminho, resumos)
     nomes = feed.get("mercados", {})
+    try:  # imagens para compartilhar (post e Status) com o ranking da semana
+        from . import imagem_semana
+        imagem_semana.gerar(snap, nomes, "Ubatuba", DOMINIO, MERCADOS_CESTA, SITE)
+    except Exception as e:
+        log(f"Imagem da semana: não consegui gerar ({e})")
     anteriores = [(k, f"resumo-{k}.html") for k in sorted(resumos, reverse=True)
                   if k != snap["semana"] and resumos[k].get("linhas")]
     paginas = {"resumo.html": _html_resumo(snap, nomes, "resumo.html", True, anteriores)}
@@ -575,6 +608,17 @@ def gerar(itens, feed, hist):
         "anuncie.html": pagina_anuncie(),
     }
     paginas.update(gerar_resumo(itens, feed, hist))
+    try:  # posts prontos para as redes sociais (e a página postar.html, fora do mapa do site)
+        from . import posts
+        snap = ler_json(DADOS / "resumos.json", {}).get(_semana(feed["data"]))
+        posts.gerar(itens, feed, snap, sys.modules[__name__])
+    except Exception as e:
+        log(f"Posts do dia: não consegui gerar ({e})")
+    try:  # páginas de preço por produto (para o Google)
+        from . import precos_seo
+        paginas.update(precos_seo.gerar(itens, feed, sys.modules[__name__]))
+    except Exception as e:
+        log(f"Páginas de preço: não consegui gerar ({e})")
     for nome, conteudo in paginas.items():
         (SITE / nome).write_text(conteudo, encoding="utf-8", newline="\n")
     # mapa do site e robots para o Google achar as páginas

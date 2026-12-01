@@ -2,6 +2,8 @@
 chcp 65001 >nul
 cd /d "%~dp0"
 echo Enviando as mudancas do OndeCompro? de Ubatuba para o GitHub...
+if not exist ".github\workflows" mkdir ".github\workflows"
+for %%f in (nuvem\*.yml) do copy /y "%%f" ".github\workflows\%%~nxf" >nul
 git add -A
 git diff --cached --name-only | findstr /i /l "chaves.env navegador_robo .env" >nul
 if not errorlevel 1 (

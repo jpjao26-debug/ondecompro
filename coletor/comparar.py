@@ -424,6 +424,26 @@ def gerar(brutos, encartes, promos_encarte=None):
         log(f"Páginas: falhou ({e})")
     for i in itens:
         i.pop("_ids", None)
+    try:  # miniaturas leves dos encartes para a tela Início
+        from . import miniaturas
+        miniaturas.gerar(feed.get("encartes") or [], SITE_DADOS)
+    except Exception as e:
+        log(f"Miniaturas: falhou ({e})")
+    # os produtos que a tela Início mostra vão junto no feed (pequeno): o app abre na hora,
+    # e a lista completa (itens.json, bem maior) carrega por trás
+    chaves = set(feed.get("mais_baratos") or [])
+
+    def _juntar(x):
+        if isinstance(x, dict):
+            if isinstance(x.get("k"), str):
+                chaves.add(x["k"])
+            for v in x.values():
+                _juntar(v)
+        elif isinstance(x, list):
+            for v in x:
+                _juntar(v)
+    _juntar({k: v for k, v in feed.items() if k != "mercados"})
+    feed["destaques"] = [i for i in itens if i["k"] in chaves]
     salvar_json(SITE_DADOS / "itens.json", {"data": feed["data"], "itens": itens})
     salvar_json(SITE_DADOS / "feed.json", feed)
     log(f"App: {len(itens)} itens, {feed['comparaveis']} comparáveis entre mercados")

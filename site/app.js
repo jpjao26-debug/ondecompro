@@ -296,28 +296,79 @@ async function carregarPatrocinio() {
   } catch (e) { PATROCINIO = []; }
 }
 
+function prepararItem(it) {
+  it._busca = norm(it.n + " " + it.c + " " + (it.mc || ""));
+  it._min = Math.min(...Object.values(it.o).map((o) => o.p));
+  MAPA.set(it.k, it);
+}
+
+// a lista completa de produtos (itens.json) é grande: a tela Início abre só com o feed,
+// e o resto carrega por trás; até chegar, busca e catálogo mostram "carregando"
+let ITENS_PRONTOS = false;
+
 async function carregar() {
   const patrocinio = carregarPatrocinio();
+  let pedidoItens = null, urlItens = "";
   try {
     const f = await fetch("dados/feed.json", { cache: "no-cache" });
     FEED = await f.json();
-    const i = await fetch("dados/itens.json?d=" + encodeURIComponent(FEED.atualizado));
-    const dados = await i.json();
-    ITENS = dados.itens;
+    urlItens = "dados/itens.json?d=" + encodeURIComponent(FEED.atualizado);
   } catch (e) {
     $("#conteudo").innerHTML = `<p class="vazio">Não consegui carregar os preços. Confira a internet e abra de novo.</p>`;
     return;
   }
   MERCADOS = FEED.mercados || {};
-  for (const it of ITENS) {
-    it._busca = norm(it.n + " " + it.c + " " + (it.mc || ""));
-    it._min = Math.min(...Object.values(it.o).map((o) => o.p));
-    MAPA.set(it.k, it);
-  }
+  (FEED.destaques || []).forEach(prepararItem);
   $("#atualizado").textContent = "Atualizado " + FEED.atualizado;
   await patrocinio;
-  desenhar(true);
+  if (FEED.destaques) desenhar(true);  // feed antigo (sem destaques): espera a lista completa
+  // com o feed novo, a lista completa só começa a baixar depois que a tela Início apareceu
+  // (assim as fotos da tela Início não disputam a internet com o arquivo grande)
+  pedidoItens = FEED.destaques
+    ? new Promise((ok) => {
+        let foi = false;
+        const ir = () => { if (!foi) { foi = true; ok(fetch(urlItens).then((r) => r.json())); } };
+        // espera a 1ª imagem da tela Início aparecer (no máximo 2,5 s)
+        requestAnimationFrame(() => {
+          const img = document.querySelector(".hero img");
+          if (!img || img.complete) return setTimeout(ir, 200);
+          img.addEventListener("load", () => setTimeout(ir, 100), { once: true });
+          img.addEventListener("error", ir, { once: true });
+        });
+        setTimeout(ir, 2500);
+      })
+    : fetch(urlItens).then((r) => r.json());
+  try {
+    const dados = await pedidoItens;
+    ITENS = dados.itens;
+  } catch (e) {
+    if (!FEED.destaques) $("#conteudo").innerHTML = `<p class="vazio">Não consegui carregar os preços. Confira a internet e abra de novo.</p>`;
+    return;
+  }
+  // deixa a tela respirar enquanto prepara os milhares de produtos
+  await new Promise((r) => setTimeout(r, 0));
+  ITENS.forEach(prepararItem);
+  ITENS_PRONTOS = true;
+  if (!FEED.destaques || estado.busca.trim() || estado.aba !== "inicio") desenhar(!FEED.destaques);
   atualizarSelo();
+  abrirDoEndereco();
+}
+
+/* links das páginas de preço: ?q=arroz abre a busca; ?p=CHAVE abre o produto */
+function abrirDoEndereco() {
+  let ps;
+  try { ps = new URLSearchParams(location.search); } catch (e) { return; }
+  const q = (ps.get("q") || "").trim(), p = ps.get("p");
+  if (!q && !p) return;
+  try { history.replaceState(null, "", location.pathname); } catch (e) {}
+  if (q) {
+    $("#campo-busca").value = q;
+    estado.fb = { ...FILTRO_VAZIO, mercado: estado.fb.mercado, ordem: "relev" };
+    estado.busca = q;
+    estado.buscaMostrar = 40;
+    desenhar(true);
+  }
+  if (p && MAPA.has(p)) detalhe(p);
 }
 
 const nomeMercado = (m) => (MERCADOS[m] && MERCADOS[m].nome) || m;
@@ -600,7 +651,7 @@ function heroHTML() {
     const cor = (MERCADOS[e.mercado] || {}).cor || "";
     const quando = e.fim ? `<span data-fim="${esc(e.fim)}"></span>` : esc(e.periodo ? "Válido " + e.periodo : "");
     return `<button class="hero-slide ${i ? "" : "atual"}" data-aba="encartes" style="--cor-m:${esc(cor)}" aria-label="Ver encarte">
-      <img src="${esc(e.imagens[0])}" alt="" ${i ? 'loading="lazy"' : ""} referrerpolicy="no-referrer">
+      <img src="${esc(e.mini || e.imagens[0])}" alt="" ${i ? 'loading="lazy"' : 'fetchpriority="high"'} referrerpolicy="no-referrer">
       <span class="hero-texto"><span class="hm">${esc(nomeMercado(e.mercado))}</span><h3>${esc(tituloEncarte(e))}</h3><p>${quando}${quando ? " · " : ""}${e.imagens.length} ${e.imagens.length === 1 ? "página" : "páginas"}</p></span>
     </button>`;
   }).join("");
@@ -1137,6 +1188,12 @@ let _vistos = new Set(), _entradaT = 0, _contou = false;
 function desenhar(animar = false, direcao = 0) {
   if (!FEED) return;
   const c = $("#conteudo");
+  if (!ITENS_PRONTOS && (estado.busca.trim() || estado.aba !== "inicio")) {
+    c.innerHTML = `<p class="vazio carregando">Carregando os preços de todos os produtos…</p>`;
+    document.querySelectorAll(".abas button").forEach((b) => b.classList.toggle("ativa", !estado.busca.trim() && b.dataset.aba === estado.aba));
+    moverIndicador();
+    return;
+  }
   if (estado.busca.trim()) c.innerHTML = telaBusca();
   else c.innerHTML = { inicio: telaInicio, catalogo: telaCatalogo, favoritos: telaFavoritos, encartes: telaEncartes, carrinho: telaCarrinho }[estado.aba]();
   document.querySelectorAll(".abas button").forEach((b) => b.classList.toggle("ativa", !estado.busca.trim() && b.dataset.aba === estado.aba));

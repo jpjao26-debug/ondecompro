@@ -70,6 +70,14 @@ jobs:
           git config user.email "robo@ondecompro.local"
           python -m coletor.publicar
 
+      # Facebook e Instagram (só faz algo depois que os segredos META_* forem cadastrados)
+      - name: Postar nas redes
+        env:
+          META_PAGE_ID: ${{ secrets.META_PAGE_ID }}
+          META_PAGE_TOKEN: ${{ secrets.META_PAGE_TOKEN }}
+          META_IG_ID: ${{ secrets.META_IG_ID }}
+        run: python -m coletor.postar
+
       - name: Guardar a coleta para a próxima vez
         if: always()
         uses: actions/cache/save@v4

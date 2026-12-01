@@ -1,0 +1,22 @@
+name: Testar redes sociais
+
+# Confere se as chaves do Facebook e do Instagram estão certas, sem postar nada.
+# Para rodar: Actions -> Testar redes sociais -> Run workflow
+on:
+  workflow_dispatch:
+
+jobs:
+  testar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install requests
+      - name: Conferir as chaves
+        env:
+          META_PAGE_ID: ${{ secrets.META_PAGE_ID }}
+          META_PAGE_TOKEN: ${{ secrets.META_PAGE_TOKEN }}
+          META_IG_ID: ${{ secrets.META_IG_ID }}
+        run: python -m coletor.postar --teste

@@ -1,6 +1,6 @@
 /* Service worker: abre rápido e funciona sem internet com os últimos preços baixados. */
-const VERSAO = "oc-v6";
-const BASE = ["./", "index.html", "estilo.css?v=6", "app.js?v=6", "anuncios.js?v=1", "manifest.webmanifest", "icones/icone-192.png"];
+const VERSAO = "oc-v7";
+const BASE = ["./", "index.html", "estilo.css?v=7", "app.js?v=7", "anuncios.js?v=1", "manifest.webmanifest", "icones/icone-192.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(VERSAO).then((c) => c.addAll(BASE)).then(() => self.skipWaiting()));
