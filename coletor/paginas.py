@@ -194,7 +194,8 @@ def moldura(arquivo, titulo, descricao, corpo, ld=None):
   <title>{esc(titulo)} · OndeCompro? Ubatuba</title>
   <meta name="description" content="{esc(descricao)}">
   <link rel="canonical" href="{DOMINIO}/{arquivo}">{_cabeca_social(f"{DOMINIO}/{arquivo}", f"{titulo} · OndeCompro?", descricao, ld)}
-  <link rel="icon" href="icones/icone-192.png">
+  <link rel="icon" href="/favicon.ico" sizes="48x48">
+  <link rel="icon" type="image/png" sizes="192x192" href="icones/icone-192.png">
   <link rel="stylesheet" href="paginas.css?v=2">{_meta_adsense()}
 </head>
 <body class="paginas">
