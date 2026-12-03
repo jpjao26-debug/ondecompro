@@ -1,7 +1,13 @@
 @echo off
 chcp 65001 >nul
 cd /d "%~dp0"
+rem o Git nao pergunta mais "Should I try again? (y/n)" (responde "n" sozinho) e nao faz faxina automatica
+set GIT_ASK_YESNO=false
+git config gc.auto 0
+git config maintenance.auto false
 echo Enviando as mudancas do OndeCompro? de Ubatuba para o GitHub...
+if exist ".git\rebase-merge" git rebase --abort
+if exist ".git\rebase-apply" git rebase --abort
 if not exist ".github\workflows" mkdir ".github\workflows"
 for %%f in (nuvem\*.yml) do copy /y "%%f" ".github\workflows\%%~nxf" >nul
 git add -A
@@ -12,7 +18,7 @@ if not errorlevel 1 (
   pause
   exit /b 1
 )
-git commit -q -m "Atualiza o robo"
+git commit -q -m "Atualiza o robo" >nul 2>&1
 git pull -q --rebase --autostash
 git push -q
 if errorlevel 1 (
