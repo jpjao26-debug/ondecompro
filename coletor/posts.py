@@ -6,13 +6,16 @@ Tipos (decididos com o João Pedro):
 - "produto": onde está mais barato um produto do dia a dia (um diferente por dia) — todo dia.
 
 Para cada post: imagem de post (1080x1350, JPEG — o Instagram só aceita JPEG), imagem vertical
-(1080x1920, para TikTok, Status e Canal do WhatsApp) e a legenda. Ficam em site/compartilhar/posts/
+(1080x1920, para TikTok, Status e Canal do WhatsApp), imagem de Stories (1080x1920 com o topo e o pé
+livres, para os Stories do Instagram e do Facebook) e a legenda. Ficam em site/compartilhar/posts/
 e a página site/postar.html junta tudo com botões de baixar, copiar e compartilhar no celular.
 A lista do dia vai em dados/posts_hoje.json, que o coletor.postar usa para publicar no Facebook e Instagram.
 """
 import html
 import json
 import re
+import shutil
+import subprocess
 from datetime import datetime
 
 from PIL import Image, ImageDraw
@@ -42,15 +45,16 @@ def _quebrar(d, texto, fonte, largura):
     return linhas
 
 
-def _base(w, h, titulo, subtitulo, cidade):
+def _base(w, h, titulo, subtitulo, cidade, desce=0):
+    """desce: empurra o cabeçalho para baixo (nos Stories o topo fica coberto pela barra do perfil)"""
     img = Image.new("RGB", (w, h), FUNDO)
     d = ImageDraw.Draw(img)
     story = h > 1500
-    topo = 330 if story else 280
+    topo = (330 if story else 280) + desce
     for y in range(topo):
         t = y / topo
         d.line([(0, y), (w, y)], fill=tuple(int(AZUL[i] + (AZUL2[i] - AZUL[i]) * t) for i in range(3)))
-    y0 = 110 if story else 50
+    y0 = (110 if story else 50) + desce
     m = _fonte(50, True)
     w1, w2 = d.textlength("OndeCompro", font=m), d.textlength("?", font=m)
     x = (w - w1 - w2) / 2
@@ -69,10 +73,11 @@ def _base(w, h, titulo, subtitulo, cidade):
     return img, d, topo
 
 
-def _rodape(img, d, w, h, url):
+def _rodape(img, d, w, h, url, sobe=0):
+    """sobe: levanta o rodapé (nos Stories o pé fica coberto pela caixa de resposta)"""
     story = h > 1500
     qr = 200 if story else 170
-    base = h - (300 if story else 220)
+    base = h - (300 if story else 220) - sobe
     d.line([(70, base - 26), (w - 70, base - 26)], fill=LINHA, width=2)
     img.paste(_qr(url, qr), (70, base))
     tx = 70 + qr + 36
@@ -110,15 +115,45 @@ def _cartoes(d, w, y, linhas, alt, fim, k=1.0):
     return y
 
 
-def _desenhar(tipo, dados, w, h, cidade, url):
-    img, d, topo = _base(w, h, dados["titulo"], dados["sub"], cidade)
+# área livre dos Stories (Instagram/Facebook cobrem ~250 px no topo e ~250 px no pé da tela)
+STORY_DESCE, STORY_SOBE = 150, 190
+
+
+def _desenhar(tipo, dados, w, h, cidade, url, stories=False):
+    desce, sobe = (STORY_DESCE, STORY_SOBE) if stories else (0, 0)
+    img, d, topo = _base(w, h, dados["titulo"], dados["sub"], cidade, desce)
     story = h > 1500
     y = topo + (70 if story else 40)
-    fim = h - (360 if story else 270)
-    alt = 190 if story else 118
-    _cartoes(d, w, y, dados["cartoes"], alt, fim, 1.22 if story else 1.0)
-    _rodape(img, d, w, h, url)
+    fim = h - (360 if story else 270) - sobe + (10 if stories else 0)
+    alt = (165 if stories else 190) if story else 118
+    _cartoes(d, w, y, dados["cartoes"], alt, fim, (1.12 if stories else 1.22) if story else 1.0)
+    _rodape(img, d, w, h, url, sobe)
     return img
+
+
+def _ffmpeg():
+    try:
+        import imageio_ffmpeg
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception:
+        return shutil.which("ffmpeg")
+
+
+def _video(imagem, saida, segundos=10):
+    """Vídeo curto (imagem parada, sem som) para postar no TikTok pelo PC: o site do TikTok só aceita vídeo."""
+    exe = _ffmpeg()
+    if not exe:
+        return False
+    cmd = [exe, "-y", "-loglevel", "error", "-loop", "1", "-framerate", "30", "-t", str(segundos), "-i", str(imagem),
+           "-f", "lavfi", "-t", str(segundos), "-i", "anullsrc=r=44100:cl=stereo",
+           "-vf", "format=yuv420p,fade=t=in:st=0:d=0.4", "-c:v", "libx264", "-preset", "veryfast", "-crf", "24",
+           "-tune", "stillimage", "-c:a", "aac", "-b:a", "64k", "-shortest", "-movflags", "+faststart", str(saida)]
+    try:
+        subprocess.run(cmd, check=True, timeout=180)
+        return saida.exists() and saida.stat().st_size > 1000
+    except Exception as e:
+        log(f"Posts: não consegui gerar o vídeo do TikTok ({e})")
+        return False
 
 
 def _limpo(n, tam=48):
@@ -127,6 +162,13 @@ def _limpo(n, tam=48):
 
 
 def _ofertas(itens_mapa, feed, nomes):
+    lista = _lista_ofertas(itens_mapa, feed)
+    if len(lista) < 3:
+        return None
+    return _ofertas_dados(lista, nomes)
+
+
+def _lista_ofertas(itens_mapa, feed, limite=6):
     vistos, lista, por_mercado = set(), [], {}
     fontes = (feed.get("baixaram") or []) + (feed.get("promocoes") or [])
     # primeiro os produtos vendidos em mais de um mercado (os mais comuns), depois o maior desconto
@@ -142,10 +184,12 @@ def _ofertas(itens_mapa, feed, nomes):
         vistos.add(b["k"])
         por_mercado[b["m"]] = por_mercado.get(b["m"], 0) + 1
         lista.append((it, b))
-        if len(lista) == 6:
+        if len(lista) == limite:
             break
-    if len(lista) < 3:
-        return None
+    return lista
+
+
+def _ofertas_dados(lista, nomes):
     cartoes = [(_limpo(it["n"]), f"{nomes.get(b['m'], b['m'])} · de {_reais(b['de'])} (-{b['pct']}%)", _reais(b["por"]), True)
                for it, b in lista]
     legenda = ("🔥 Baixou de preço hoje nos mercados de Ubatuba\n\n"
@@ -176,6 +220,24 @@ def _produto(itens, feed, nomes, dia, P):
                    + f"\n\nTodos os preços de {nome.lower()} (link na bio): ondecomproubatuba.com.br/preco-{slug}.html\n\n" + TAGS)
         return {"titulo": f"Onde está o {nome.lower()} mais barato hoje?", "cartoes": cartoes, "legenda": legenda,
                 "link": f"https://ondecomproubatuba.com.br/preco-{slug}.html", "slug": slug}
+    return None
+
+
+def _produto_video(itens, dia, P):
+    """Produto do dia para o vídeo do TikTok: o item com mais mercados e com foto."""
+    from . import precos_seo
+    termos = {t[0]: t for t in precos_seo.TERMOS}
+    ordem = [s for s in DO_DIA if s in termos]
+    for tentativa in range(len(ordem)):
+        slug = ordem[(dia + tentativa) % len(ordem)]
+        if slug == "cerveja":  # sem bebida alcoólica no vídeo do TikTok
+            continue
+        _, nome, grupo, padrao, proib = termos[slug]
+        achados = [it for it in precos_seo._escolher(itens, padrao, proib, P._norm, pet=grupo == "Pet")
+                   if len(it["o"]) >= 3 and it.get("f")]
+        if achados:
+            achados.sort(key=lambda it: -len(it["o"]))
+            return achados[0], nome, slug
     return None
 
 
@@ -220,11 +282,25 @@ def gerar(itens, feed, snap, P):
             continue
         dados["sub"] = f"Preços de {hoje[8:10]}/{hoje[5:7]}/{hoje[:4]} · Ubatuba"
         base = f"{hoje}-{tipo}"
-        for sufixo, (w, h) in (("", (1080, 1350)), ("-vertical", (1080, 1920))):
-            img = _desenhar(tipo, dados, w, h, "Ubatuba", dados["link"])
+        for sufixo, (w, h), stories in (("", (1080, 1350), False), ("-vertical", (1080, 1920), False),
+                                        ("-story", (1080, 1920), True)):
+            img = _desenhar(tipo, dados, w, h, "Ubatuba", dados["link"], stories)
             img.save(pasta / f"{base}{sufixo}.jpg", "JPEG", quality=90, optimize=True)
-        posts.append({"id": base, "tipo": tipo, "legenda": dados["legenda"], "link": dados["link"],
-                      "imagem": f"compartilhar/posts/{base}.jpg", "vertical": f"compartilhar/posts/{base}-vertical.jpg"})
+        post = {"id": base, "tipo": tipo, "legenda": dados["legenda"], "link": dados["link"],
+                "imagem": f"compartilhar/posts/{base}.jpg", "vertical": f"compartilhar/posts/{base}-vertical.jpg",
+                "story": f"compartilhar/posts/{base}-story.jpg"}
+        if _video(pasta / f"{base}-story.jpg", pasta / f"{base}-tiktok.mp4"):  # topo e pé livres (botões do TikTok)
+            post["video"] = f"compartilhar/posts/{base}-tiktok.mp4"
+        posts.append(post)
+    try:  # vídeo do TikTok do dia (4 telas); nunca pode derrubar os posts
+        from . import video_tiktok
+        v = video_tiktok.gerar(itens, feed, nomes, hoje, dia, pasta, P.SITE.parent, P, _lista_ofertas, _produto_video)
+        if v:
+            mp4, capa, legenda = v
+            posts.append({"id": f"{hoje}-tiktok-dia", "tipo": "tiktok", "legenda": legenda, "link": "https://ondecomproubatuba.com.br/",
+                          "capa": f"compartilhar/posts/{capa.name}", "video": f"compartilhar/posts/{mp4.name}"})
+    except Exception as e:
+        log(f"Vídeo do TikTok: erro ({e})")
     salvar_json(DADOS / "posts_hoje.json", {"data": hoje, "posts": posts})
     _pagina(posts, hoje, P)
     log(f"Posts do dia: {', '.join(p['tipo'] for p in posts) or 'nenhum'}")
@@ -235,7 +311,27 @@ def _pagina(posts, hoje, P):
     esc = html.escape
     nomes_tipo = {"ranking": "Ranking da semana", "ofertas": "Ofertas do dia", "produto": "Produto do dia"}
     blocos = ""
-    for p in posts:
+    for p in sorted(posts, key=lambda p: p["tipo"] != "tiktok"):
+        if p["tipo"] == "tiktok":
+            blocos += f"""
+    <section class="post" data-post>
+      <h2>Vídeo do TikTok do dia</h2>
+      <div class="post-imgs">
+        <video src="{p['video']}" poster="{p['capa']}" controls muted playsinline preload="none"></video>
+      </div>
+      <textarea readonly rows="7">{esc(p['legenda'])}</textarea>
+      <p class="post-onde">No PC</p>
+      <div class="post-botoes">
+        <button type="button" class="post-tiktok" data-tiktok-pc="{p['video']}">Postar no TikTok pelo PC</button>
+        <button type="button" data-copiar>Copiar legenda</button>
+      </div>
+      <p class="post-onde">No celular</p>
+      <div class="post-botoes">
+        <button type="button" data-compartilhar="{p['video']}">Compartilhar vídeo (TikTok)</button>
+      </div>
+      <p class="nota">Sem música de propósito: escolha um som em alta no TikTok na hora de postar.</p>
+    </section>"""
+            continue
         blocos += f"""
     <section class="post" data-post>
       <h2>{esc(nomes_tipo.get(p['tipo'], p['tipo']))}</h2>
@@ -244,8 +340,14 @@ def _pagina(posts, hoje, P):
         <a href="{p['vertical']}" download><img src="{p['vertical']}" alt="Post vertical" loading="lazy"></a>
       </div>
       <textarea readonly rows="7">{esc(p['legenda'])}</textarea>
+      <p class="post-onde">No PC</p>
       <div class="post-botoes">
+        {f'<button type="button" class="post-tiktok" data-tiktok-pc="{p["video"]}">Postar no TikTok pelo PC</button>' if p.get("video") else ""}
         <button type="button" data-copiar>Copiar legenda</button>
+        <button type="button" data-baixar="{p['vertical']}">Baixar imagem em pé</button>
+      </div>
+      <p class="post-onde">No celular</p>
+      <div class="post-botoes">
         <button type="button" data-compartilhar="{p['vertical']}">Compartilhar (WhatsApp / TikTok)</button>
         <button type="button" data-compartilhar="{p['imagem']}">Compartilhar imagem quadrada</button>
       </div>
@@ -254,8 +356,11 @@ def _pagina(posts, hoje, P):
         blocos = "<p>Ainda não há posts prontos hoje. Volte depois da próxima atualização.</p>"
     corpo = f"""    <h1>Posts do dia</h1>
     <p class="nota">Página de trabalho do OndeCompro? (não aparece no Google). Gerada sozinha a cada atualização, com os preços de {esc(hoje[8:10] + '/' + hoje[5:7])}.
-    Facebook e Instagram são postados pelo robô. Para o Canal do WhatsApp e o TikTok: toque em <b>Compartilhar</b>
-    (no celular abre a lista de apps) ou baixe a imagem e cole a legenda.</p>
+    Facebook e Instagram são postados pelo robô.</p>
+    <p class="nota"><b>TikTok pelo PC:</b> clique em <b>Postar no TikTok pelo PC</b>. Ele baixa o vídeo do post, copia a legenda
+    e abre o TikTok Studio. Lá, arraste o vídeo (está na pasta Downloads), clique na descrição e cole com <b>Ctrl+V</b>, e clique em <b>Publicar</b>.
+    (O site do TikTok só aceita vídeo, por isso o post vem como um vídeo curto da imagem.)<br>
+    <b>No celular:</b> toque em <b>Compartilhar</b> e escolha o app; a legenda já vai copiada.</p>
 {blocos}
     <script>
     document.addEventListener("click", async (ev) => {{
@@ -267,18 +372,27 @@ def _pagina(posts, hoje, P):
         b.textContent = "Legenda copiada ✓";
         return;
       }}
+      const baixar = (u) => {{ const a = document.createElement("a"); a.href = u; a.download = u.split("/").pop(); document.body.appendChild(a); a.click(); a.remove(); }};
+      if (b.dataset.baixar) {{ baixar(b.dataset.baixar); b.textContent = "Imagem baixada ✓"; return; }}
+      if (b.dataset.tiktokPc) {{
+        try {{ await navigator.clipboard.writeText(texto); }} catch (e) {{ post.querySelector("textarea").select(); document.execCommand("copy"); }}
+        baixar(b.dataset.tiktokPc);
+        window.open("https://www.tiktok.com/tiktokstudio/upload", "_blank", "noopener");
+        b.textContent = "Vídeo baixado · legenda copiada ✓";
+        return;
+      }}
       const url = b.dataset.compartilhar;
       try {{ await navigator.clipboard.writeText(texto); }} catch (e) {{}}
       try {{
         const blob = await (await fetch(url)).blob();
-        const arq = new File([blob], url.split("/").pop(), {{ type: "image/jpeg" }});
+        const arq = new File([blob], url.split("/").pop(), {{ type: url.endsWith(".mp4") ? "video/mp4" : "image/jpeg" }});
         if (navigator.canShare && navigator.canShare({{ files: [arq] }})) {{
           await navigator.share({{ files: [arq], text: texto }});
           return;
         }}
       }} catch (e) {{ if (e && e.name === "AbortError") return; }}
       const a = document.createElement("a"); a.href = url; a.download = url.split("/").pop(); a.click();
-      b.textContent = "Imagem baixada · legenda copiada ✓";
+      b.textContent = (url.endsWith(".mp4") ? "Vídeo" : "Imagem") + " baixado · legenda copiada ✓";
     }});
     </script>
 """

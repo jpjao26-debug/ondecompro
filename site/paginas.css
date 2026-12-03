@@ -68,8 +68,11 @@ table.precos td.vazio { color: #b8c0ca; }
 .post { margin: 22px 0; padding: 16px; background: #fff; border: 1px solid #e3e8ef; border-radius: 16px; }
 .post h2 { margin-top: 0; }
 .post-imgs { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; }
+.post-imgs video { height: 420px; width: auto; border-radius: 10px; border: 1px solid #e3e8ef; background: #000; }
 .post-imgs img { height: 260px; width: auto; border-radius: 10px; border: 1px solid #e3e8ef; }
 .post textarea { width: 100%; box-sizing: border-box; margin: 12px 0 8px; font: inherit; font-size: 14px; padding: 10px; border-radius: 10px; border: 1px solid #d5dce5; }
 .post-botoes { display: flex; gap: 8px; flex-wrap: wrap; }
 .post-botoes button { border: 0; border-radius: 999px; padding: 10px 16px; font-weight: 800; background: #0d4fa0; color: #fff; cursor: pointer; }
 .post-botoes button + button { background: #e4eefb; color: #082652; }
+.post-botoes .post-tiktok { background: #111; color: #fff; }
+.post-onde { margin: 12px 0 6px; font-size: 13px; font-weight: 800; color: #5b6b80; text-transform: uppercase; letter-spacing: .04em; }

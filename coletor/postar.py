@@ -1,4 +1,5 @@
-"""Publica os posts do dia na Página do Facebook e no Instagram (conta profissional) do OndeCompro?.
+"""Publica os posts do dia na Página do Facebook e no Instagram (conta profissional) do OndeCompro?,
+no feed e nos Stories das duas redes (o Story usa a imagem em pé, com o topo e o pé livres).
 
 Usa a API oficial da Meta (Graph API), com a chave da própria Página (guardada como segredo no GitHub:
 META_PAGE_ID, META_PAGE_TOKEN e META_IG_ID). Sem esses segredos, não faz nada.
@@ -104,6 +105,27 @@ def _postar_instagram(ig_id, token, url_img, legenda):
     return _chamar("POST", f"{ig_id}/media_publish", creation_id=cont, access_token=token).get("id")
 
 
+def _story_facebook(page_id, token, url_img):
+    # Story da Página: sobe a foto sem publicar e depois publica como Story
+    foto = _chamar("POST", f"{page_id}/photos", url=url_img, published="false", access_token=token)["id"]
+    j = _chamar("POST", f"{page_id}/photo_stories", photo_id=foto, access_token=token)
+    return j.get("post_id") or foto
+
+
+def _story_instagram(ig_id, token, url_img):
+    cont = _chamar("POST", f"{ig_id}/media", image_url=url_img, media_type="STORIES", access_token=token)["id"]
+    for _ in range(30):
+        st = _chamar("GET", cont, fields="status_code,status", access_token=token)
+        if st.get("status_code") == "FINISHED":
+            break
+        if st.get("status_code") in ("ERROR", "EXPIRED"):
+            raise ErroMeta(f"o Instagram recusou a imagem do Story ({st.get('status')})")
+        time.sleep(4)
+    else:
+        raise ErroMeta("o Instagram demorou demais para processar a imagem do Story")
+    return _chamar("POST", f"{ig_id}/media_publish", creation_id=cont, access_token=token).get("id")
+
+
 def _guardar_estado():
     """Anota no GitHub o que já foi postado (para a próxima coleta não repetir)."""
     if not os.getenv("GITHUB_ACTIONS"):
@@ -159,25 +181,35 @@ def main():
     # guarda só os últimos 30 dias
     limite = (agora.toordinal() - 30)
     estado = {k: v for k, v in estado.items() if _ordinal(k) >= limite}
-    redes = {"facebook": lambda u, l: _postar_facebook(page_id, token, u, l)}
+    # rede -> (imagem usada, função que publica)
+    redes = {"facebook": ("imagem", lambda u, l: _postar_facebook(page_id, token, u, l)),
+             "facebook_story": ("story", lambda u, l: _story_facebook(page_id, token, u))}
     if ig_id:
-        redes["instagram"] = lambda u, l: _postar_instagram(ig_id, token, u, l)
+        redes["instagram"] = ("imagem", lambda u, l: _postar_instagram(ig_id, token, u, l))
+        redes["instagram_story"] = ("story", lambda u, l: _story_instagram(ig_id, token, u))
     resumo = []
     for p in pacote.get("posts", []):
-        if agora.hour < HORA_MINIMA.get(p["tipo"], 0):
+        if p["tipo"] not in HORA_MINIMA:  # o vídeo do TikTok não vai para o Facebook/Instagram
+            continue
+        if agora.hour < HORA_MINIMA[p["tipo"]]:
             continue
         reg = estado.setdefault(p["id"], {})
-        faltam = [r for r in redes if not reg.get(r) and reg.get(f"{r}_tentativas", 0) < MAX_TENTATIVAS]
+        faltam = [r for r in redes if p.get(redes[r][0]) and not reg.get(r)
+                  and reg.get(f"{r}_tentativas", 0) < MAX_TENTATIVAS]
         if not faltam:
             continue
-        url = _imagem_no_ar(p["imagem"], RAIZ / "site" / p["imagem"])
-        if not url:
-            log(f"Redes: a imagem de {p['id']} ainda não está no ar; fica para a próxima coleta")
-            resumo.append({"post": p["id"], "erro": "imagem ainda não publicada no site"})
-            continue
+        urls = {}
+        for campo in {redes[r][0] for r in faltam}:
+            urls[campo] = _imagem_no_ar(p[campo], RAIZ / "site" / p[campo])
+            if not urls[campo]:
+                log(f"Redes: a imagem ({campo}) de {p['id']} ainda não está no ar; fica para a próxima coleta")
+                resumo.append({"post": p["id"], "erro": f"imagem ({campo}) ainda não publicada no site"})
         for rede in faltam:
+            campo, publicar = redes[rede]
+            if not urls.get(campo):
+                continue
             try:
-                reg[rede] = redes[rede](url, p["legenda"])
+                reg[rede] = publicar(urls[campo], p["legenda"])
                 log(f"Redes: {p['id']} publicado no {rede} ({reg[rede]})")
                 resumo.append({"post": p["id"], "rede": rede, "ok": True})
             except ErroMeta as e:
