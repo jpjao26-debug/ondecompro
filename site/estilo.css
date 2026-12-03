@@ -440,3 +440,16 @@ div.voando { background: var(--pri); }
 .pix-obrigado { color: #16794f; }
 .pix-codigo { display: block; margin-top: 6px; padding: 8px; background: #fff; border-radius: 8px; font-size: 11px; word-break: break-all; user-select: all; }
 .pix-rodape { font-size: 12px !important; color: var(--suave, #6b7785); margin: 4px 0 0 !important; }
+
+/* anúncio fixo do app (AdSense) */
+.anuncio-app { margin: 16px 0; padding: 8px 8px 10px; border-radius: 14px; background: #f6f8fb; border: 1px solid #e3e8ef; min-height: 60px; }
+.grade > .anuncio-app { grid-column: 1 / -1; margin: 4px 0; }
+.anuncio-rotulo { display: block; font-size: 11px; font-weight: 700; color: #7a8698; text-transform: uppercase; letter-spacing: .05em; margin: 0 0 6px 2px; }
+.anuncio-app ins.adsbygoogle[data-ad-status="unfilled"] { display: none !important; }
+.anuncio-app:has(ins[data-ad-status="unfilled"]) { display: none; }
+
+/* botão de afiliado da Amazon (ficha do produto) */
+.det-amazon { margin: 14px 0 4px; text-align: center; }
+.botao-amazon { display: block; padding: 12px; border-radius: 12px; background: #ffd814; color: #0f1111; font-weight: 800; text-decoration: none; border: 1px solid #fcd200; }
+.botao-amazon:active { transform: scale(.98); }
+.det-amazon small { display: block; margin-top: 6px; font-size: 11px; color: #7a8698; line-height: 1.35; }

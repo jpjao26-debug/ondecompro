@@ -76,3 +76,5 @@ table.precos td.vazio { color: #b8c0ca; }
 .post-botoes button + button { background: #e4eefb; color: #082652; }
 .post-botoes .post-tiktok { background: #111; color: #fff; }
 .post-onde { margin: 12px 0 6px; font-size: 13px; font-weight: 800; color: #5b6b80; text-transform: uppercase; letter-spacing: .04em; }
+
+.botao.botao-amazon { background: #ffd814; color: #0f1111; border: 1px solid #fcd200; }

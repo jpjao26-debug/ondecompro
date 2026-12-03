@@ -24,6 +24,18 @@ CIDADE_PIX = "UBATUBA"
 # número da conta do AdSense ("ca-pub-..."), preenchido quando a conta for criada.
 # Vazio = sem anúncios, sem aviso de cookies e sem ads.txt.
 ADSENSE_ID = "ca-pub-9157128112705083"
+# blocos de anúncio fixos do app (números dos "blocos de anúncios" criados no AdSense, campo data-ad-slot).
+# Vazios = sem anúncio no app. O carrinho nunca tem anúncio.
+SLOT_INICIO = ""   # Início, abaixo das promoções
+SLOT_BUSCA = ""    # lista da busca, a cada 20 produtos
+# Associados Amazon: o ID de rastreamento (ex.: "seunome-20"). Vazio = sem botão "Comprar na Amazon".
+AMAZON_TAG = "ondecompro01-20"
+AVISO_AMAZON = "Como Associado da Amazon, o OndeCompro? ganha com compras qualificadas, sem custo extra para você."
+
+
+def link_amazon(busca):
+    from urllib.parse import quote_plus
+    return f"https://www.amazon.com.br/s?k={quote_plus(busca)}&tag={AMAZON_TAG}" if AMAZON_TAG else ""
 POLITICA_DATA = "28/11/2026"
 
 # mercados com loja online (entram na compra do mês); o Máximo só tem encarte
@@ -196,7 +208,7 @@ def moldura(arquivo, titulo, descricao, corpo, ld=None):
   <link rel="canonical" href="{DOMINIO}/{arquivo}">{_cabeca_social(f"{DOMINIO}/{arquivo}", f"{titulo} · OndeCompro?", descricao, ld)}
   <link rel="icon" href="/favicon.ico" sizes="48x48">
   <link rel="icon" type="image/png" sizes="192x192" href="icones/icone-192.png">
-  <link rel="stylesheet" href="paginas.css?v=3">{_meta_adsense()}
+  <link rel="stylesheet" href="paginas.css?v=4">{_meta_adsense()}
 </head>
 <body class="paginas">
   <header class="topo">
@@ -209,10 +221,11 @@ def moldura(arquivo, titulo, descricao, corpo, ld=None):
   </main>
   <footer class="rodape">
     <p><a href="./">App</a> · {links}<span class="so-anuncios" hidden> · <a href="#" data-cookies>Preferências de cookies</a></span></p>
-    <p>OndeCompro? não é afiliado a nenhum supermercado. Os nomes e as marcas pertencem aos seus donos.</p>
+    <p>OndeCompro? não é afiliado a nenhum supermercado. Os nomes e as marcas pertencem aos seus donos.</p>{f"""
+    <p>{esc(AVISO_AMAZON)}</p>""" if AMAZON_TAG else ""}
     <p>Contato: {contato_html()}</p>
   </footer>
-  <script src="anuncios.js?v=1"></script>
+  <script src="anuncios.js?v=2"></script>
 </body>
 </html>
 """
@@ -640,9 +653,14 @@ def gerar(itens, feed, hist):
     index = SITE / "index.html"
     if index.exists():
         h = index.read_text(encoding="utf-8")
-        novo = re.sub(r'\n\s*<meta name="(google-adsense-account|oc-email|oc-pix)"[^>]*>', "", h)
+        novo = re.sub(r'\n\s*<meta name="(google-adsense-account|oc-email|oc-pix|oc-ads-inicio|oc-ads-busca|oc-amazon)"[^>]*>', "", h)
         if ADSENSE_ID:
             novo = novo.replace('<link rel="manifest"', f'<meta name="google-adsense-account" content="{esc(ADSENSE_ID)}">\n  <link rel="manifest"', 1)
+        if AMAZON_TAG:  # botão "Comprar na Amazon" na ficha de cada produto
+            novo = novo.replace('<link rel="manifest"', f'<meta name="oc-amazon" content="{esc(AMAZON_TAG)}">\n  <link rel="manifest"', 1)
+        for nome_meta, slot in (("oc-ads-inicio", SLOT_INICIO), ("oc-ads-busca", SLOT_BUSCA)):
+            if ADSENSE_ID and slot:  # blocos de anúncio fixos do app
+                novo = novo.replace('<link rel="manifest"', f'<meta name="{nome_meta}" content="{esc(slot)}">\n  <link rel="manifest"', 1)
         if EMAIL:  # botão "Mandar sugestão" do app usa este e-mail
             novo = novo.replace('<link rel="manifest"', f'<meta name="oc-email" content="{esc(EMAIL)}">\n  <link rel="manifest"', 1)
         pix = gerar_pix()

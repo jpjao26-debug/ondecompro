@@ -761,6 +761,8 @@ function telaInicio() {
     }</div></section>`);
   }
 
+  partes.push(blocoAnuncio("inicio"));
+
   const enc = (FEED.promos_encarte || []).slice(0, 15);
   if (enc.length) {
     partes.push(`<section class="secao"><h2>Ofertas dos encartes <small>lidas por IA</small></h2><div class="lista">${
@@ -844,8 +846,28 @@ function rodapeApp() {
   </footer>`;
 }
 
+/* anúncio fixo do app (bloco do AdSense). Só aparece com o número do bloco (meta oc-ads-*) e se a pessoa
+   aceitou os cookies. Nunca no carrinho. Quem ativa é o anuncios.js. */
+function blocoAnuncio(onde) {
+  const slot = (document.querySelector(`meta[name="oc-ads-${onde}"]`) || {}).content;
+  const conta = (document.querySelector('meta[name="google-adsense-account"]') || {}).content;
+  let aceitou = false;
+  try { aceitou = localStorage.getItem("oc-cookies") === "sim"; } catch (e) {}
+  if (!slot || !conta || !aceitou) return "";
+  return `<div class="anuncio-app anuncio-${onde}"><span class="anuncio-rotulo">Anúncio</span><ins class="adsbygoogle" style="display:block" data-ad-client="${esc(conta)}" data-ad-slot="${esc(slot)}" data-ad-format="auto" data-full-width-responsive="true"></ins></div>`;
+}
+// busca: um anúncio a cada 20 produtos (no máximo 3)
+const ANUNCIO_A_CADA = 20, MAX_ANUNCIOS_BUSCA = 3;
+function cardsComAnuncio(lista, ini, qual) {
+  return lista.map((it, i) => {
+    const n = ini + i + 1;
+    const anuncio = qual === "busca" && n % ANUNCIO_A_CADA === 0 && n / ANUNCIO_A_CADA <= MAX_ANUNCIOS_BUSCA ? blocoAnuncio("busca") : "";
+    return card(it) + anuncio;
+  }).join("");
+}
+
 function grade(lista, mostrar, qual) {
-  return `<div class="grade">${lista.slice(0, mostrar).map((it) => card(it)).join("")}</div>
+  return `<div class="grade">${cardsComAnuncio(lista.slice(0, mostrar), 0, qual)}</div>
     ${lista.length > mostrar ? `<button class="mais" data-mais="${qual}">Mostrar mais</button>` : ""}`;
 }
 
@@ -861,7 +883,7 @@ function maisCards(qual) {
   const ini = qual === "cat" ? estado.catMostrar : estado.buscaMostrar, fim = ini + 40;
   if (qual === "cat") estado.catMostrar = fim; else estado.buscaMostrar = fim;
   const tmp = document.createElement("div");
-  tmp.innerHTML = lista.slice(ini, fim).map((it) => card(it)).join("");
+  tmp.innerHTML = cardsComAnuncio(lista.slice(ini, fim), ini, qual);
   const novos = [...tmp.children];
   novos.forEach((el, i) => {
     gradeEl.appendChild(el);
@@ -1025,9 +1047,18 @@ function detalhe(k, origem = null) {
       ${q ? `<div class="det-carrinho"><span>No carrinho</span>${controleCard(k, "grande")}</div>`
           : `<button class="botao-carrinho" data-add="${esc(k)}">+ Adicionar ao carrinho</button>`}
       <button class="botao-fav ${favs.has(k) ? "on" : ""}" data-fav="${esc(k)}">${favs.has(k) ? "♥ Nos favoritos" : "♡ Favoritar"}</button>
-    </div>`;
+    </div>${botaoAmazon(it, n + 1)}`;
   const abriu = mostrarFolha();
   if (abriu) { $(".folha-corpo").scrollTop = 0; voarFoto(origem); }
+}
+
+/* "Comprar online na Amazon" (Associados Amazon): busca o produto com o ID de rastreamento (meta oc-amazon) */
+function botaoAmazon(it, i) {
+  const tag = (document.querySelector('meta[name="oc-amazon"]') || {}).content;
+  if (!tag) return "";
+  const url = `https://www.amazon.com.br/s?k=${encodeURIComponent(it.n)}&tag=${encodeURIComponent(tag)}`;
+  return `<div class="det-amazon anima" style="--i:${i}"><a class="botao-amazon" href="${esc(url)}" target="_blank" rel="sponsored noopener">Comprar online na Amazon</a>
+    <small>Link de afiliado: como Associado da Amazon, o OndeCompro? ganha com compras qualificadas, sem custo extra para você.</small></div>`;
 }
 
 // abre a folha de baixo subindo com mola; devolve true se ela estava fechada

@@ -20,6 +20,16 @@
     s.dataset.ocAds = "1";
     s.src = "https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=" + encodeURIComponent(ID);
     document.head.appendChild(s);
+    ativarBlocos();
+    // o app desenha as telas sozinho: ativa cada bloco novo que aparecer
+    new MutationObserver(ativarBlocos).observe(document.body, { childList: true, subtree: true });
+  }
+
+  function ativarBlocos() {
+    document.querySelectorAll("ins.adsbygoogle:not([data-oc-ok])").forEach((el) => {
+      el.dataset.ocOk = "1";
+      try { (window.adsbygoogle = window.adsbygoogle || []).push({}); } catch (e) {}
+    });
   }
 
   const css = document.createElement("style");

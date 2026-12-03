@@ -184,8 +184,11 @@ def gerar(itens, feed, P):
                           f'<a href="./?q={esc(slug.replace("-", " "))}">Ver todos no app</a>.</p>')
         partes.append(f'<p class="nota">Preços das lojas online de cada mercado em {esc(cidade)}, consultados três vezes por dia. '
                       "Os valores podem mudar e podem ser diferentes na loja física.</p>")
+        amazon = P.link_amazon(nome) if hasattr(P, "link_amazon") else ""
         partes.append(f'<p><a class="botao" href="./?q={esc(slug.replace("-", " "))}">Comparar {esc(nome.lower())} no app</a></p>'
-                      '<p><a href="precos.html">Ver outros produtos</a></p>')
+                      + (f'<p><a class="botao botao-amazon" href="{esc(amazon)}" target="_blank" rel="sponsored noopener">'
+                         f'Ver {esc(nome.lower())} na Amazon</a><br><small>Link de afiliado</small></p>' if amazon else "")
+                      + '<p><a href="precos.html">Ver outros produtos</a></p>')
         titulo = f"Preço de {nome.lower()} em {cidade} hoje"
         desc = (f"Onde está mais barato o {nome.lower()} em {cidade}: preços de {len(achados)} produtos em "
                 + ", ".join(nomes[m] for m in mercados) + f", atualizados em {data}.")
