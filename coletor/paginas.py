@@ -28,6 +28,22 @@ ADSENSE_ID = "ca-pub-9157128112705083"
 # Vazios = sem anúncio no app. O carrinho nunca tem anúncio.
 SLOT_INICIO = ""   # Início, abaixo das promoções
 SLOT_BUSCA = ""    # lista da busca, a cada 20 produtos
+# redes sociais do OndeCompro? (aparecem no app, no rodapé do site e nos dados para o Google)
+REDES = [
+    ("WhatsApp", "https://whatsapp.com/channel/0029VbDZMHl7z4keyl5nVn3A", "Canal no WhatsApp"),
+    ("Instagram", "https://www.instagram.com/ondecomproubatuba/", "@ondecomproubatuba"),
+    ("TikTok", "https://www.tiktok.com/@ondecomproubatuba", "@ondecomproubatuba"),
+    ("Facebook", "https://www.facebook.com/people/OndeCompro-Ubatuba/61597329712471/", "OndeCompro? Ubatuba"),
+]
+CANAL_WHATSAPP = REDES[0][1]
+
+
+def redes_html(classe="redes"):
+    itens = "".join(f'<a class="rede rede-{esc(n.lower())}" href="{esc(u)}" target="_blank" rel="noopener me">{esc(n)}</a>'
+                    for n, u, _ in REDES)
+    return f'<div class="{classe}">{itens}</div>' if REDES else ""
+
+
 # Associados Amazon: o ID de rastreamento (ex.: "seunome-20"). Vazio = sem botão "Comprar na Amazon".
 AMAZON_TAG = "ondecompro01-20"
 AVISO_AMAZON = "Como Associado da Amazon, o OndeCompro? ganha com compras qualificadas, sem custo extra para você."
@@ -208,7 +224,7 @@ def moldura(arquivo, titulo, descricao, corpo, ld=None):
   <link rel="canonical" href="{DOMINIO}/{arquivo}">{_cabeca_social(f"{DOMINIO}/{arquivo}", f"{titulo} · OndeCompro?", descricao, ld)}
   <link rel="icon" href="/favicon.ico" sizes="48x48">
   <link rel="icon" type="image/png" sizes="192x192" href="icones/icone-192.png">
-  <link rel="stylesheet" href="paginas.css?v=4">{_meta_adsense()}
+  <link rel="stylesheet" href="paginas.css?v=5">{_meta_adsense()}
 </head>
 <body class="paginas">
   <header class="topo">
@@ -221,6 +237,7 @@ def moldura(arquivo, titulo, descricao, corpo, ld=None):
   </main>
   <footer class="rodape">
     <p><a href="./">App</a> · {links}<span class="so-anuncios" hidden> · <a href="#" data-cookies>Preferências de cookies</a></span></p>
+    <div class="siga"><span>Siga o OndeCompro?:</span> {redes_html()}</div>
     <p>OndeCompro? não é afiliado a nenhum supermercado. Os nomes e as marcas pertencem aos seus donos.</p>{f"""
     <p>{esc(AVISO_AMAZON)}</p>""" if AMAZON_TAG else ""}
     <p>Contato: {contato_html()}</p>
@@ -656,6 +673,10 @@ def gerar(itens, feed, hist):
         novo = re.sub(r'\n\s*<meta name="(google-adsense-account|oc-email|oc-pix|oc-ads-inicio|oc-ads-busca|oc-amazon)"[^>]*>', "", h)
         if ADSENSE_ID:
             novo = novo.replace('<link rel="manifest"', f'<meta name="google-adsense-account" content="{esc(ADSENSE_ID)}">\n  <link rel="manifest"', 1)
+        novo = re.sub(r'\n\s*<meta name="oc-redes"[^>]*>', "", novo)
+        if REDES:  # faixa "Siga o OndeCompro?" do app
+            redes_json = json.dumps([[n, u] for n, u, _ in REDES], ensure_ascii=False)
+            novo = novo.replace('<link rel="manifest"', f'<meta name="oc-redes" content="{esc(redes_json)}">\n  <link rel="manifest"', 1)
         if AMAZON_TAG:  # botão "Comprar na Amazon" na ficha de cada produto
             novo = novo.replace('<link rel="manifest"', f'<meta name="oc-amazon" content="{esc(AMAZON_TAG)}">\n  <link rel="manifest"', 1)
         for nome_meta, slot in (("oc-ads-inicio", SLOT_INICIO), ("oc-ads-busca", SLOT_BUSCA)):

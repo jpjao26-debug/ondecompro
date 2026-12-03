@@ -453,3 +453,14 @@ div.voando { background: var(--pri); }
 .botao-amazon { display: block; padding: 12px; border-radius: 12px; background: #ffd814; color: #0f1111; font-weight: 800; text-decoration: none; border: 1px solid #fcd200; }
 .botao-amazon:active { transform: scale(.98); }
 .det-amazon small { display: block; margin-top: 6px; font-size: 11px; color: #7a8698; line-height: 1.35; }
+
+/* redes sociais */
+.redes { display: flex; flex-wrap: wrap; gap: 8px; }
+.rede { display: inline-flex; align-items: center; padding: 8px 14px; border-radius: 999px; font-weight: 700; font-size: 14px; text-decoration: none; color: #fff; }
+.rede-whatsapp { background: #128c4a; }
+.rede-instagram { background: #c13584; }
+.rede-tiktok { background: #111; }
+.rede-facebook { background: #1b5fc7; }
+.faixa-redes { margin: 22px 0 6px; padding: 16px; border-radius: 16px; background: #fff; border: 1px solid #e3e8ef; }
+.faixa-redes h2 { margin: 0 0 4px; font-size: 17px; color: var(--pri-escuro, #082652); }
+.faixa-redes p { margin: 0 0 12px; font-size: 14px; color: #5b6b80; }

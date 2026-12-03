@@ -28,6 +28,8 @@ DO_DIA = ["cafe", "arroz", "leite", "oleo-de-soja", "feijao", "acucar", "papel-h
           "sabao-em-po", "frango", "cerveja", "ovos", "detergente", "macarrao", "fralda", "refrigerante",
           "manteiga", "creme-dental", "queijo", "amaciante", "biscoito", "achocolatado", "banana", "racao-cachorro"]
 TAGS = "#Ubatuba #UbatubaSP #supermercado #economia #ofertas #precos"
+CANAL_WHATSAPP = "https://whatsapp.com/channel/0029VbDZMHl7z4keyl5nVn3A"
+CANAL_TXT = f"📲 Receba as ofertas no WhatsApp: {CANAL_WHATSAPP}\n\n"
 
 
 def _quebrar(d, texto, fonte, largura):
@@ -195,7 +197,7 @@ def _ofertas_dados(lista, nomes):
     legenda = ("🔥 Baixou de preço hoje nos mercados de Ubatuba\n\n"
                + "\n".join(f"• {_limpo(it['n'], 60)}: de {_reais(b['de'])} por {_reais(b['por'])} no {nomes.get(b['m'], b['m'])}"
                            for it, b in lista)
-               + "\n\nCompare qualquer produto no OndeCompro? (link na bio): ondecomproubatuba.com.br\n\n" + TAGS)
+               + "\n\nCompare qualquer produto no OndeCompro? (link na bio): ondecomproubatuba.com.br\n" + CANAL_TXT + TAGS)
     return {"titulo": "Baixou de preço hoje", "cartoes": cartoes, "legenda": legenda, "link": "https://ondecomproubatuba.com.br/"}
 
 
@@ -217,7 +219,7 @@ def _produto(itens, feed, nomes, dia, P):
         legenda = (f"🛒 Onde está o {nome.lower()} mais barato hoje em Ubatuba?\n\n"
                    + "\n".join(f"• {_limpo(it['n'], 60)}: {_reais(min(o['p'] for o in it['o'].values()))} no "
                                f"{nomes.get(min(it['o'].items(), key=lambda x: x[1]['p'])[0], '')}" for it in sel)
-                   + f"\n\nTodos os preços de {nome.lower()} (link na bio): ondecomproubatuba.com.br/preco-{slug}.html\n\n" + TAGS)
+                   + f"\n\nTodos os preços de {nome.lower()} (link na bio): ondecomproubatuba.com.br/preco-{slug}.html\n" + CANAL_TXT + TAGS)
         return {"titulo": f"Onde está o {nome.lower()} mais barato hoje?", "cartoes": cartoes, "legenda": legenda,
                 "link": f"https://ondecomproubatuba.com.br/preco-{slug}.html", "slug": slug}
     return None
@@ -254,7 +256,7 @@ def _ranking(snap, nomes):
                f"Somamos os mesmos {len(snap['linhas'])} produtos básicos (mesma marca e tamanho) em cada mercado:\n\n"
                + "\n".join(f"{pos[i]} {nomes.get(m, m)}: {_reais(t[m])}" for i, m in enumerate(ordem))
                + f"\n\nDiferença de {_reais(t[ordem[-1]] - menor)} na mesma compra.\n"
-               "Produto por produto (link na bio): ondecomproubatuba.com.br/resumo.html\n\n" + TAGS)
+               "Produto por produto (link na bio): ondecomproubatuba.com.br/resumo.html\n" + CANAL_TXT + TAGS)
     return {"titulo": "Compra do mês: onde saiu mais barato", "cartoes": cartoes, "legenda": legenda,
             "link": "https://ondecomproubatuba.com.br/resumo.html"}
 
@@ -354,6 +356,22 @@ def _pagina(posts, hoje, P):
     </section>"""
     if not blocos:
         blocos = "<p>Ainda não há posts prontos hoje. Volte depois da próxima atualização.</p>"
+    # "Mandar tudo pro Canal do WhatsApp": as imagens do dia de uma vez, com a legenda
+    fotos = [p["imagem"] for p in posts if p["tipo"] != "tiktok" and p.get("imagem")]
+    canal = ""
+    if fotos:
+        principal = next(p for p in posts if p["tipo"] != "tiktok")
+        canal = f"""
+    <section class="post post-canal" data-post>
+      <h2>Canal do WhatsApp</h2>
+      <p class="nota">Manda as {len(fotos)} imagens de hoje de uma vez, com a legenda. No celular, escolha o WhatsApp e depois o canal
+      <b>OndeCompro? Ubatuba</b>. Se o canal não aparecer na lista, abra o canal e cole (a legenda já vai copiada).</p>
+      <textarea readonly rows="5">{esc(principal['legenda'])}</textarea>
+      <div class="post-botoes">
+        <button type="button" class="post-zap" data-canal="{esc(json.dumps(fotos))}">Mandar tudo pro Canal do WhatsApp</button>
+        <button type="button" data-copiar>Copiar legenda</button>
+      </div>
+    </section>"""
     corpo = f"""    <h1>Posts do dia</h1>
     <p class="nota">Página de trabalho do OndeCompro? (não aparece no Google). Gerada sozinha a cada atualização, com os preços de {esc(hoje[8:10] + '/' + hoje[5:7])}.
     Facebook e Instagram são postados pelo robô.</p>
@@ -361,7 +379,7 @@ def _pagina(posts, hoje, P):
     e abre o TikTok Studio. Lá, arraste o vídeo (está na pasta Downloads), clique na descrição e cole com <b>Ctrl+V</b>, e clique em <b>Publicar</b>.
     (O site do TikTok só aceita vídeo, por isso o post vem como um vídeo curto da imagem.)<br>
     <b>No celular:</b> toque em <b>Compartilhar</b> e escolha o app; a legenda já vai copiada.</p>
-{blocos}
+{canal}{blocos}
     <script>
     document.addEventListener("click", async (ev) => {{
       const b = ev.target.closest("button");
@@ -379,6 +397,22 @@ def _pagina(posts, hoje, P):
         baixar(b.dataset.tiktokPc);
         window.open("https://www.tiktok.com/tiktokstudio/upload", "_blank", "noopener");
         b.textContent = "Vídeo baixado · legenda copiada ✓";
+        return;
+      }}
+      if (b.dataset.canal) {{
+        const urls = JSON.parse(b.dataset.canal);
+        try {{ await navigator.clipboard.writeText(texto); }} catch (e) {{}}
+        try {{
+          const arqs = await Promise.all(urls.map(async (u) => new File([await (await fetch(u)).blob()], u.split("/").pop(), {{ type: "image/jpeg" }})));
+          if (navigator.canShare && navigator.canShare({{ files: arqs }})) {{
+            await navigator.share({{ files: arqs, text: texto }});
+            b.textContent = "Enviado ✓";
+            return;
+          }}
+        }} catch (e) {{ if (e && e.name === "AbortError") return; }}
+        urls.forEach(baixar);  // no PC: baixa as imagens e abre o canal
+        window.open("{CANAL_WHATSAPP}", "_blank", "noopener");
+        b.textContent = "Imagens baixadas · legenda copiada ✓";
         return;
       }}
       const url = b.dataset.compartilhar;

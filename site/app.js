@@ -774,6 +774,7 @@ function telaInicio() {
       }).join("")
     }</div></section>`);
   }
+  partes.push(faixaRedes());
   partes.push(cartaoPix());
   if (!baratos.length && !baixaram.length && !promos.length) partes.push(`<p class="vazio">Ainda não há comparações. Elas aparecem depois da primeira coleta completa.</p>`);
   partes.push(rodapeApp());
@@ -792,6 +793,15 @@ function faixaApoio() {
   const extra = [p.telefone, p.endereco].filter(Boolean).map(esc).join(" · ");
   const miolo = `<span class="fa-rotulo">Apoio</span>${logo}<span class="fa-texto"><b>${esc(p.nome)}</b>${p.frase ? `<small>${esc(p.frase)}</small>` : ""}${extra ? `<small class="fa-extra">${extra}</small>` : ""}</span>${link ? `<span class="fa-seta" aria-hidden="true">›</span>` : ""}`;
   return link ? `<a class="faixa-apoio" href="${esc(link)}" target="_blank" rel="noopener sponsored">${miolo}</a>` : `<div class="faixa-apoio">${miolo}</div>`;
+}
+
+/* faixa "Siga o OndeCompro?" (os links vêm da meta oc-redes, que o robô coloca) */
+function faixaRedes() {
+  let redes = [];
+  try { redes = JSON.parse((document.querySelector('meta[name="oc-redes"]') || {}).content || "[]"); } catch (e) {}
+  if (!redes.length) return "";
+  return `<section class="faixa-redes"><h2>Siga o OndeCompro?</h2><p>Ofertas do dia e o ranking da semana direto no seu celular.</p>
+    <div class="redes">${redes.map(([n, u]) => `<a class="rede rede-${esc(n.toLowerCase())}" href="${esc(u)}" target="_blank" rel="noopener">${esc(n)}</a>`).join("")}</div></section>`;
 }
 
 /* cartão "Apoie o OndeCompro?" com Pix (o código vem do pix.txt, pela meta oc-pix) */

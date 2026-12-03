@@ -78,3 +78,14 @@ table.precos td.vazio { color: #b8c0ca; }
 .post-onde { margin: 12px 0 6px; font-size: 13px; font-weight: 800; color: #5b6b80; text-transform: uppercase; letter-spacing: .04em; }
 
 .botao.botao-amazon { background: #ffd814; color: #0f1111; border: 1px solid #fcd200; }
+
+/* redes sociais */
+.redes { display: flex; flex-wrap: wrap; gap: 8px; }
+.rede { display: inline-flex; align-items: center; padding: 8px 14px; border-radius: 999px; font-weight: 700; font-size: 14px; text-decoration: none; color: #fff; }
+.rede-whatsapp { background: #128c4a; }
+.rede-instagram { background: #c13584; }
+.rede-tiktok { background: #111; }
+.rede-facebook { background: #1b5fc7; }
+.rodape .siga { margin: 8px 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.rodape .siga .rede, .rodape .siga .rede:visited { color: #fff !important; text-decoration: none; font-size: 13px; padding: 6px 12px; }
+.post-botoes .post-zap { background: #128c4a; color: #fff; }
