@@ -1,7 +1,10 @@
 """Coletor do Tenda Atacado — usa a API pública do site (a mesma que o site usa).
 
-A loja de Ubatuba é a filial 72 (CT57). O preço do site é único para a rede;
-o estoque vem por filial: marcamos se há estoque em Ubatuba, e produto que a filial 72 nem lista fica de fora.
+A loja de Ubatuba é a filial 72 (CT57). Cada loja do Tenda tem o seu preço: o site só mostra o preço
+da loja depois que o visitante informa o CEP e escolhe a loja, o que cria um carrinho ligado a ela.
+O robô faz o mesmo (abre o site num navegador invisível, informa o CEP de Ubatuba e escolhe a loja) e
+pede os preços com esse carrinho. Se isso falhar, usa o preço geral do site e avisa no log.
+O estoque vem por filial: marcamos se há estoque em Ubatuba, e produto que a filial 72 nem lista fica de fora.
 """
 import os
 import re
@@ -12,6 +15,50 @@ from .comum import ean_valido, log, pegar_json, sessao
 API = "https://api.tendaatacado.com.br/api/public/store"
 FILIAL_UBATUBA = "72"
 PAUSA = float(os.getenv("TENDA_PAUSA", "0.4"))  # segundos entre páginas
+CEP_LOJA, NOME_LOJA = "11680000", "Ubatuba"
+PAGINA_QUALQUER = "https://www.tendaatacado.com.br/produto/batata-palha-extrafina-yoki-100g"
+
+
+def carrinho_da_loja(tentativas=2):
+    """Faz o que um visitante faz no site (CEP → Clique & Retire → loja) e devolve o carrinho criado.
+    Só usa o carrinho que o próprio robô criou. Devolve None se não conseguir."""
+    try:
+        from playwright.sync_api import sync_playwright
+    except Exception:
+        log("Tenda: Playwright não instalado; usando o preço geral do site")
+        return None
+    for tentativa in range(1, tentativas + 1):
+        try:
+            with sync_playwright() as p:
+                nav = p.chromium.launch()
+                ctx = nav.new_context(locale="pt-BR", viewport={"width": 1280, "height": 900})
+                pg = ctx.new_page()
+                pg.set_default_timeout(45000)
+                pg.goto(PAGINA_QUALQUER, wait_until="domcontentloaded")
+                pg.get_by_text("Informe seu CEP").first.wait_for()
+                # o aviso de cookies fica por cima dos botões: só escondemos (não aceitamos nada)
+                pg.add_style_tag(content=".DisclaimerCookieComponent{display:none!important}")
+                pg.locator("#shipping-cep").focus()
+                pg.keyboard.type(CEP_LOJA, delay=80)
+                modal = pg.locator(".ShippingModalContainer")
+                modal.get_by_text("Clique & Retire").first.click()
+                modal.get_by_text(NOME_LOJA, exact=True).first.click()
+                ck = {}
+                for _ in range(40):
+                    ck = {c["name"]: c["value"] for c in ctx.cookies()}
+                    if ck.get("_Tendaatacado-cartID") and ck.get("_Tendaatacado-branchID"):
+                        break
+                    time.sleep(0.5)
+                nav.close()
+            carrinho, filial = ck.get("_Tendaatacado-cartID"), ck.get("_Tendaatacado-branchID")
+            if carrinho and filial == FILIAL_UBATUBA:
+                log(f"Tenda: preços da loja de {NOME_LOJA} (filial {filial})")
+                return carrinho
+            log(f"Tenda: o site não confirmou a loja de {NOME_LOJA} (filial {filial}), tentativa {tentativa}")
+        except Exception as e:
+            log(f"Tenda: não consegui escolher a loja no site (tentativa {tentativa}): {str(e)[:160]}")
+    log("Tenda: usando o preço geral do site (pode diferir da loja)")
+    return None
 
 
 def _promo(p):
@@ -83,12 +130,15 @@ NOMES_DEPTO = {
 SIMULTANEOS = int(os.getenv("TENDA_SIMULTANEOS", "3"))  # departamentos coletados ao mesmo tempo
 
 
-def _coletar_depto(d, nome, limite_paginas):
+def _coletar_depto(d, nome, limite_paginas, carrinho=None):
     s = sessao()  # uma conexão por departamento
     itens, pagina, total = [], 1, 1
     while pagina <= total:
         # "order" é obrigatório para a paginação funcionar; por nome a ordem fica estável
-        j = pegar_json(s, f"{API}/category/{d['id']}/products?page={pagina}&order=name&filters=false")
+        url = f"{API}/category/{d['id']}/products?page={pagina}&order=name&filters=false"
+        if carrinho:
+            url += f"&cartId={carrinho}"  # preço da loja escolhida
+        j = pegar_json(s, url)
         total = j.get("total_pages") or 1
         if limite_paginas:
             total = min(total, limite_paginas)
@@ -108,8 +158,9 @@ def coletar(limite_paginas=None):
     deptos = pegar_json(sessao(), f"{API}/departments")
     # pula "marca própria" (repete itens) e food service
     escolhidos = [(d, NOMES_DEPTO[d.get("link")]) for d in deptos if d.get("link") in NOMES_DEPTO]
+    carrinho = carrinho_da_loja()
     with ThreadPoolExecutor(max_workers=max(1, SIMULTANEOS)) as pool:
-        resultados = list(pool.map(lambda dn: _coletar_depto(dn[0], dn[1], limite_paginas), escolhidos))
+        resultados = list(pool.map(lambda dn: _coletar_depto(dn[0], dn[1], limite_paginas, carrinho), escolhidos))
     produtos, vistos = [], set()
     for itens in resultados:  # mesma ordem dos departamentos, sem repetir produto
         for item in itens:

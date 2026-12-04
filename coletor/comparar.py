@@ -126,6 +126,34 @@ def _assinatura(nome):
     return f"{round(q, 3)}{base}x{qtd}{'p' if pacote else ''}", pal
 
 
+# palavras que definem OUTRA versão do produto: se aparecem só num dos nomes, não é o mesmo item
+# (ex.: farinha "durum" x tradicional, sorvete "zero açúcar" x normal, suco "misto" x uva).
+_VARIANTES = {
+    "zero", "light", "diet", "integral", "durum", "misto", "mista", "cereais", "lactose", "desnatado",
+    "semidesnatado", "sacarina", "sucralose", "stevia", "ciclamato", "refil", "concentrado", "mini",
+    "kids", "infantil", "baby", "teen", "plus", "max", "extra", "forte", "suave", "intenso", "descafeinado",
+    "organico", "organica", "vegano", "vegana", "vegetal", "proteico", "proteina", "whey", "fit",
+    "morango", "chocolate", "baunilha", "uva", "maca", "laranja", "limao", "coco", "menta", "hortela",
+    "melancia", "abacaxi", "pessego", "maracuja", "manga", "goiaba", "acerola", "caju", "tangerina",
+    "cereja", "framboesa", "amora", "mel", "canela", "caramelo", "cebola", "alho",
+    "queijo", "bacon", "carne", "picante", "pimenta", "ervas", "tomate", "calabresa",
+    "lavanda", "jasmim", "rosas", "eucalipto", "pinho", "talco", "branco", "branca", "preto", "preta",
+    "tinto", "rose", "seco", "cachos", "lisos", "oleosos", "secos", "coxinha", "sobrecoxa", "peito",
+    "empanado", "empanada", "temperado", "temperada", "defumado", "defumada", "recheado", "recheada",
+    "reserva", "gentleman",
+}
+
+
+def _palavras(nome):
+    n = _RE_TAM.sub(" ", _RE_MULTI.sub(" ", sem_acento(nome or "").lower()))
+    return {w for w in re.findall(r"[a-z]+", n) if w not in _RUIDO and len(w) > 2}
+
+
+def _variante_diferente(a, b):
+    """True se um nome tem palavra de versão (sabor, zero, integral...) que o outro não tem."""
+    return bool((a ^ b) & _VARIANTES)
+
+
 def _semelhanca(a, b, rigido=False):
     """Nota de 0 a 1; 0 quando não é o mesmo produto com segurança razoável."""
     if not a or not b:
@@ -261,12 +289,22 @@ def montar(brutos, encartes, promos_encarte=None):
             grupos["id:" + p["id"]].append(p)  # vendido por quilo: cada mercado mede de um jeito, não compara
         elif p.get("ean"):
             # alguns mercados usam o código do fardo na unidade avulsa: separa pela quantidade da embalagem
-            grupos[f"ean:{p['ean']}x{embalagem(p['nome'])[0]}"].append(p)
+            k = f"ean:{p['ean']}x{embalagem(p['nome'])[0]}"
+            # código de barras cadastrado errado no site (ex.: queijo com o código de um cereal):
+            # se o nome não tem nenhuma palavra em comum com o do grupo, não junta
+            if grupos.get(k) and not (_palavras(p["nome"]) & _palavras(grupos[k][0]["nome"])):
+                grupos["id:" + p["id"]].append(p)
+            else:
+                grupos[k].append(p)
         else:
             sem_ean.append(p)
     # índice por tamanho para achar candidatos parecidos
     por_tamanho = defaultdict(list)   # chave de tamanho -> [(k_grupo, palavras, mercados)]
     for k, ps in grupos.items():
+        # vendido por quilo (preço do kg) não recebe pacote de outro mercado (preço da embalagem):
+        # antes a bisteca 800g do Pão (R$ 18,90 o pacote) aparecia como se fosse R$ 18,90 o kg
+        if (ps[0].get("unidade") or "") == "kg":
+            continue
         tk, pal = _assinatura(ps[0]["nome"])
         if tk:
             por_tamanho[tk].append([k, pal, {p["mercado"] for p in ps}, [x["preco"] for x in ps],
@@ -293,6 +331,9 @@ def montar(brutos, encartes, promos_encarte=None):
             if min(max(p["preco"], v) / max(0.01, min(p["preco"], v)) for v in cand[3]) > limite:
                 continue
             n = _semelhanca(pal, cand[1], rigido=bool(p.get("encarte")))
+            # palavra a mais que muda o produto (durum, integral, zero, sabor...): não junta
+            if n and _variante_diferente(pal, cand[1]):
+                n = 0.0
             if n > nota:
                 melhor, nota = cand, n
         if melhor and nota > 0:

@@ -27,7 +27,7 @@ API_CLAUDE = "https://api.anthropic.com/v1/messages"
 API_GEMINI = "https://generativelanguage.googleapis.com/v1beta/models/{modelo}:generateContent"
 CACHE = DADOS / "cache_encartes.json"
 FOTOS = SITE_DADOS / "fotos"          # fotos recortadas do encarte (vão junto com o app)
-VERSAO_LEITURA = 3                    # 2 = posição de cada produto na página; 3 = preço de clube separado
+VERSAO_LEITURA = 4                    # 2 = posição; 3 = preço de clube separado; 4 = tamanho sem o brinde ("grátis 15g")
 # recorta a foto de cada oferta do encarte: no Máximo é a única foto; nos outros, serve para
 # as ofertas do encarte que não acharam o produto no catálogo do site
 RECORTAR = {"tenda", "shibata", "semar", "maximo", "conde"}
@@ -42,6 +42,9 @@ Regras: preço em número com ponto decimal; se houver "de R$ X por R$ Y", preco
 clube, cartão ou app da loja (ex.: MáxClube, Meu Assaí, cartão Tenda, "cadastrado no app"), coloque esse
 valor em "preco_clube" e o nome do clube/condição em "clube" — nunca no lugar de "preco";
 se o preço for por kg, coloque isso em condicao; não invente itens que não estejam legíveis.
+"tamanho" é o tamanho da embalagem que o cliente leva. Selos de brinde NÃO são o tamanho: em "GRÁTIS 15g",
+"leve 105g pague 90g" ou "leve 450g pague 400g", o tamanho é o total que vem na embalagem (105g, 450g).
+No "produto", não escreva o brinde como se fosse o tamanho.
 "caixa" é o retângulo em volta da FOTO do produto (só a embalagem/foto, sem o preço e sem o texto),
 em coordenadas de 0 a 1000 relativas à imagem inteira; use null se não houver foto do produto."""
 

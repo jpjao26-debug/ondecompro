@@ -608,9 +608,10 @@ function card(it) {
   const linhas = ofs.map(([m, o], idx) => `
     <div class="linha-preco ${multi && ehMaisBarato(o, ofs) ? "melhor" : ""}">
       <span class="mk">${esc(nomeMercado(m))}</span>
-      <span class="v">${o.pr && o.pr.preco_de ? `<span class="de">${R(o.pr.preco_de)}</span>` : ""}${R(o.p)}</span>
+      <span class="v">${o.pr && o.pr.preco_de ? `<span class="de">${R(o.pr.preco_de)}</span>` : ""}${R(o.p)}${porKg(it) ? `<small class="por-kg">/kg</small>` : ""}</span>
     </div>`).join("");
-  const u = precoUnit(it, ofs[0][1].p);
+  // vendido por quilo: o preço já é do kg (repetir "R$ x/kg no mais barato" embaixo só confunde)
+  const u = porKg(it) ? "" : precoUnit(it, ofs[0][1].p);
   const at = melhorAtacado(it);
   return `
   <div class="card" data-k="${esc(it.k)}" role="button" tabindex="0">
@@ -1037,9 +1038,9 @@ function detalhe(k, origem = null) {
     if (o.m30 != null && o.p <= o.m30 && o.a) extras.push("Menor preço dos últimos 30 dias");
     if (o.d === false) extras.push(`Sem estoque em ${CIDADE} no site`);
     if ((MERCADOS[m] || {}).obs) extras.push(esc(MERCADOS[m].obs));
-    const u = precoUnit(it, o.p);
+    const u = porKg(it) ? "" : precoUnit(it, o.p);
     return `<div class="det-mercado anima ${ofs.length > 1 && ehMaisBarato(o, ofs) ? "melhor" : ""}" style="--i:${idx + 1}">
-      <div class="l1"><span class="nm">${esc(nomeMercado(m))}${ofs.length > 1 && ehMaisBarato(o, ofs) ? `<span class="tag-melhor">mais barato</span>` : ""}</span><span class="pr">${R(o.p)}</span></div>
+      <div class="l1"><span class="nm">${esc(nomeMercado(m))}${ofs.length > 1 && ehMaisBarato(o, ofs) ? `<span class="tag-melhor">mais barato</span>` : ""}</span><span class="pr">${R(o.p)}${porKg(it) ? `<small class="por-kg">/kg</small>` : ""}</span></div>
       ${u ? `<div class="extra">${u}</div>` : ""}
       ${extras.map((x) => `<div class="extra">${x}</div>`).join("")}
       ${o.n && o.n !== it.n ? `<div class="extra">No site: ${esc(o.n)}</div>` : ""}
