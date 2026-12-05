@@ -2,8 +2,9 @@
 
 Tipos (decididos com o João Pedro):
 - "ranking": compra do mês da semana — só às segundas;
-- "ofertas": o que mais baixou de preço — todo dia;
-- "produto": onde está mais barato um produto do dia a dia (um diferente por dia) — todo dia.
+- "ofertas": OFERTAS DO DIA — o que está mais barato num mercado que nos outros (visual novo desde 05/12) — todo dia;
+- "produto": QUAL É MAIS BARATO? — um produto do dia a dia com o preço em cada mercado (um por dia) — todo dia.
+O desenho dos dois está em coletor/posts_visual.py.
 
 Para cada post: imagem de post (1080x1350, JPEG — o Instagram só aceita JPEG), imagem vertical
 (1080x1920, para TikTok, Status e Canal do WhatsApp), imagem de Stories (1080x1920 com o topo e o pé
@@ -122,6 +123,9 @@ STORY_DESCE, STORY_SOBE = 150, 190
 
 
 def _desenhar(tipo, dados, w, h, cidade, url, stories=False):
+    if dados.get("visual"):  # visual novo (com foto) — coletor/posts_visual.py
+        from . import posts_visual
+        return posts_visual.desenhar(dados, w, h, dados["nomes"], dados["cores"])
     desce, sobe = (STORY_DESCE, STORY_SOBE) if stories else (0, 0)
     img, d, topo = _base(w, h, dados["titulo"], dados["sub"], cidade, desce)
     story = h > 1500
@@ -161,6 +165,25 @@ def _video(imagem, saida, segundos=10):
 def _limpo(n, tam=48):
     n = re.sub(r"\s+", " ", n or "").strip()
     return n if len(n) <= tam else n[: tam - 1].rstrip() + "…"
+
+
+def _ofertas_uteis(itens, nomes):
+    """Ofertas do dia no visual novo: o que está mais barato num mercado que nos outros (decisão do João, 05/12)."""
+    from . import posts_visual
+    try:
+        lista = posts_visual.escolher_ofertas(itens)
+    except Exception as e:
+        log(f"Posts: escolha das ofertas falhou ({e})")
+        return None
+    if len(lista) < 4:
+        return None
+    lista = lista[:6] if len(lista) >= 6 else lista[:4]
+    legenda = ("🔥 Ofertas do dia nos mercados de Ubatuba: o mesmo produto, mais barato aqui\n\n"
+               + "\n".join(f"• {_limpo(posts_visual.nome_curto(x['n']), 60)}: {_reais(x['p'])} no {nomes.get(x['m'], x['m'])} "
+                           f"({_reais(x['p2'] - x['p'])} a menos que no {nomes.get(x['m2'], x['m2'])})" for x in lista)
+               + "\n\nCompare qualquer produto no OndeCompro? (link na bio): ondecomproubatuba.com.br\n" + CANAL_TXT + TAGS)
+    return {"titulo": "Ofertas do dia", "visual": "ofertas", "ofertas": lista, "legenda": legenda,
+            "link": "https://ondecomproubatuba.com.br/"}
 
 
 def _ofertas(itens_mapa, feed, nomes):
@@ -211,6 +234,22 @@ def _produto(itens, feed, nomes, dia, P):
         achados = [it for it in precos_seo._escolher(itens, padrao, proib, P._norm, pet=grupo == "Pet") if len(it["o"]) >= 2]
         if len(achados) < 3:
             continue
+        try:  # visual novo: um produto com foto e o preço em cada mercado
+            from . import posts_visual
+            dest = posts_visual.escolher_produto(achados)
+        except Exception as e:
+            log(f"Posts: produto de destaque falhou ({e})")
+            dest = None
+        if dest:
+            ofs = sorted(dest["o"].items(), key=lambda x: x[1]["p"])
+            legenda = (f"🛒 Qual mercado de Ubatuba tem o {nome.lower()} mais barato hoje?\n\n"
+                       f"{_limpo(posts_visual.nome_curto(dest['n']), 70)}:\n"
+                       + "\n".join(f"{'✅' if o['p'] <= ofs[0][1]['p'] + 0.005 else '•'} {nomes.get(m, m)}: {_reais(o['p'])}"
+                                    for m, o in ofs)
+                       + f"\n\nTodos os preços de {nome.lower()} (link na bio): ondecomproubatuba.com.br/preco-{slug}.html\n"
+                       + CANAL_TXT + TAGS)
+            return {"titulo": "Qual é mais barato?", "visual": "produto", "destaque": dest, "legenda": legenda,
+                    "link": f"https://ondecomproubatuba.com.br/preco-{slug}.html", "slug": slug}
         sel = achados[:5]
         cartoes = []
         for it in sel:
@@ -276,13 +315,16 @@ def gerar(itens, feed, snap, P):
     candidatos = []
     if segunda:
         candidatos.append(("ranking", _ranking(snap, nomes)))
-    candidatos.append(("ofertas", _ofertas(mapa, feed, nomes)))
+    candidatos.append(("ofertas", _ofertas_uteis(itens, nomes) or _ofertas(mapa, feed, nomes)))
     candidatos.append(("produto", _produto(itens, feed, nomes, dia, P)))
     posts = []
     for tipo, dados in candidatos:
         if not dados:
             continue
         dados["sub"] = f"Preços de {hoje[8:10]}/{hoje[5:7]}/{hoje[:4]} · Ubatuba"
+        dados["data_curta"] = f"{hoje[8:10]}/{hoje[5:7]}"
+        dados["nomes"] = nomes
+        dados["cores"] = {m: v.get("cor") for m, v in (feed.get("mercados") or {}).items()}
         base = f"{hoje}-{tipo}"
         for sufixo, (w, h), stories in (("", (1080, 1350), False), ("-vertical", (1080, 1920), False),
                                         ("-story", (1080, 1920), True)):
