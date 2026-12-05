@@ -178,10 +178,14 @@ def _ofertas_uteis(itens, nomes):
     if len(lista) < 4:
         return None
     lista = lista[:6] if len(lista) >= 6 else lista[:4]
-    legenda = ("🔥 Ofertas do dia nos mercados de Ubatuba: o mesmo produto, mais barato aqui\n\n"
-               + "\n".join(f"• {_limpo(posts_visual.nome_curto(x['n']), 60)}: {_reais(x['p'])} no {nomes.get(x['m'], x['m'])} "
-                           f"({_reais(x['p2'] - x['p'])} a menos que no {nomes.get(x['m2'], x['m2'])})" for x in lista)
-               + "\n\nCompare qualquer produto no OndeCompro? (link na bio): ondecomproubatuba.com.br\n" + CANAL_TXT + TAGS)
+    melhor = lista[0]  # a melhor oferta da lista (a primeira escolhida)
+    curto = posts_visual.nome_curto(melhor["n"])
+    while len(curto) > 42 and " " in curto:
+        curto = curto.rsplit(" ", 1)[0]  # corta na palavra, sem reticências
+    legenda = ("🔥 Ofertas do dia em Ubatuba!\n\n"
+               f"Destaque: {curto} por {_reais(melhor['p'])} no "
+               f"{nomes.get(melhor['m'], melhor['m'])}.\n\n"
+               "Compare qualquer produto grátis: link na bio\n" + CANAL_TXT + TAGS)
     return {"titulo": "Ofertas do dia", "visual": "ofertas", "ofertas": lista, "legenda": legenda,
             "link": "https://ondecomproubatuba.com.br/"}
 
@@ -242,12 +246,10 @@ def _produto(itens, feed, nomes, dia, P):
             dest = None
         if dest:
             ofs = sorted(dest["o"].items(), key=lambda x: x[1]["p"])
-            legenda = (f"🛒 Qual mercado de Ubatuba tem o {nome.lower()} mais barato hoje?\n\n"
-                       f"{_limpo(posts_visual.nome_curto(dest['n']), 70)}:\n"
-                       + "\n".join(f"{'✅' if o['p'] <= ofs[0][1]['p'] + 0.005 else '•'} {nomes.get(m, m)}: {_reais(o['p'])}"
-                                    for m, o in ofs)
-                       + f"\n\nTodos os preços de {nome.lower()} (link na bio): ondecomproubatuba.com.br/preco-{slug}.html\n"
-                       + CANAL_TXT + TAGS)
+            m0, o0 = ofs[0]
+            legenda = (f"🛒 Onde está o {nome.lower()} mais barato em Ubatuba hoje?\n\n"
+                       f"✅ {nomes.get(m0, m0)}: {_reais(o0['p'])}\n\n"
+                       "Todos os preços: link na bio\n" + CANAL_TXT + TAGS)
             return {"titulo": "Qual é mais barato?", "visual": "produto", "destaque": dest, "legenda": legenda,
                     "link": f"https://ondecomproubatuba.com.br/preco-{slug}.html", "slug": slug}
         sel = achados[:5]
@@ -291,11 +293,10 @@ def _ranking(snap, nomes):
     cartoes = [(nomes.get(m, m), "MAIS BARATO" if t[m] <= menor + 0.005 else f"+ {_reais(t[m] - menor)}", _reais(t[m]),
                 t[m] <= menor + 0.005) for m in ordem]
     pos = ["🥇", "2º", "3º", "4º", "5º", "6º"]
-    legenda = (f"🛒 Compra do mês em Ubatuba — semana de {snap['data'][8:10]}/{snap['data'][5:7]}\n\n"
-               f"Somamos os mesmos {len(snap['linhas'])} produtos básicos (mesma marca e tamanho) em cada mercado:\n\n"
-               + "\n".join(f"{pos[i]} {nomes.get(m, m)}: {_reais(t[m])}" for i, m in enumerate(ordem))
-               + f"\n\nDiferença de {_reais(t[ordem[-1]] - menor)} na mesma compra.\n"
-               "Produto por produto (link na bio): ondecomproubatuba.com.br/resumo.html\n" + CANAL_TXT + TAGS)
+    legenda = (f"🛒 Compra do mês em Ubatuba: o {nomes.get(ordem[0], ordem[0])} saiu mais barato esta semana "
+               f"({_reais(menor)}).\n\n"
+               f"Os mesmos {len(snap['linhas'])} produtos custam até {_reais(t[ordem[-1]] - menor)} a mais em outro mercado.\n\n"
+               "Veja a lista: link na bio\n" + CANAL_TXT + TAGS)
     return {"titulo": "Compra do mês: onde saiu mais barato", "cartoes": cartoes, "legenda": legenda,
             "link": "https://ondecomproubatuba.com.br/resumo.html"}
 
