@@ -133,7 +133,8 @@ def _guardar_estado():
         return
     from .publicar import git
     from .comum import hoje
-    arquivos = [f for f in ("dados/postagens.json", "dados/relatorio_coleta.json") if (RAIZ / f).exists()]
+    arquivos = [f for f in ("dados/postagens.json", "dados/relatorio_coleta.json", "dados/postar_status.json")
+                if (RAIZ / f).exists()]
     git("add", *arquivos)
     if git("diff", "--cached", "--quiet", checar=False).returncode == 0:
         return
@@ -168,15 +169,24 @@ def testar():
     return 0
 
 
+def _status(motivo, **extra):
+    """Anota em dados/postar_status.json o que aconteceu nesta rodada (dá para conferir sem abrir o GitHub)."""
+    salvar_json(DADOS / "postar_status.json", {"quando": agora_br().strftime("%Y-%m-%d %H:%M"), "motivo": motivo, **extra})
+
+
 def main():
     page_id, token, ig_id = os.getenv("META_PAGE_ID"), os.getenv("META_PAGE_TOKEN"), os.getenv("META_IG_ID")
     if not (page_id and token):
         log("Redes: Facebook/Instagram ainda não configurados (sem segredos META_*); nada a postar")
+        _status("sem as chaves META_* nesta rodada", page_id=bool(page_id), token=bool(token), ig_id=bool(ig_id))
+        _guardar_estado()
         return
     pacote = ler_json(DADOS / "posts_hoje.json", {})
     agora = agora_br()
     if pacote.get("data") != agora.strftime("%Y-%m-%d"):
         log("Redes: os posts gerados não são de hoje; nada a postar")
+        _status("posts_hoje.json não é de hoje", data_posts=pacote.get("data"), qtd=len(pacote.get("posts", [])))
+        _guardar_estado()
         return
     estado = ler_json(ESTADO, {})
     # guarda só os últimos 30 dias
@@ -222,9 +232,11 @@ def main():
             salvar_json(ESTADO, estado)
             time.sleep(5)
     salvar_json(ESTADO, estado)
+    devidos = [p["id"] for p in pacote.get("posts", []) if p.get("hora") is not None and agora.hour >= p["hora"]]
+    _status("ok", devidos=devidos, resumo=resumo[-12:])
     if resumo:
         _anotar_relatorio(resumo)
-        _guardar_estado()
+    _guardar_estado()
 
 
 def _ordinal(chave):

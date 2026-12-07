@@ -2,3 +2,5 @@
 # Eles aparecem na politica de privacidade e no contato do app.
 nome = João Pedro Amorim dos Santos	
 email = jpjao26@gmail.com
+# WhatsApp para quem quer anunciar (com DDD, só números ou do jeito que quiser). Ex.: whatsapp = 12 99999-9999
+whatsapp = 

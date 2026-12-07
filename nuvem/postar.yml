@@ -38,8 +38,10 @@ jobs:
 
       - name: Pegar os posts do dia no site publicado
         run: |
-          git fetch -q --depth 1 origin gh-pages
-          git show FETCH_HEAD:dados/posts_hoje.json > dados/posts_hoje.json || echo "ainda não há posts publicados"
+          git fetch -q --depth 1 origin gh-pages && git show FETCH_HEAD:dados/posts_hoje.json > dados/posts_hoje.json \
+            || curl -fsSL "https://ondecomproubatuba.com.br/dados/posts_hoje.json?v=$(date +%s)" -o dados/posts_hoje.json \
+            || echo "ainda não há posts publicados"
+          head -c 300 dados/posts_hoje.json || true
 
       - name: Postar
         run: |

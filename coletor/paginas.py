@@ -11,6 +11,7 @@ que o dono preenche com o configurar_contato.bat.
 import html
 import json
 import re
+import urllib.parse
 import sys
 from datetime import datetime, timedelta
 
@@ -108,6 +109,19 @@ def ler_contato():
 
 
 NOME, EMAIL = "", ""
+
+
+def ler_whatsapp():
+    """WhatsApp de contato (linha "whatsapp = ..." do contato.txt), só os números, com 55 na frente."""
+    if not ARQ_CONTATO.exists():
+        return ""
+    for linha in ARQ_CONTATO.read_text(encoding="utf-8-sig", errors="replace").splitlines():
+        if "=" in linha and not linha.strip().startswith("#") and _norm(linha.split("=", 1)[0]).strip() == "whatsapp":
+            num = re.sub(r"\D", "", linha.split("=", 1)[1])
+            if len(num) in (10, 11):
+                num = "55" + num
+            return num if len(num) in (12, 13) else ""
+    return ""
 
 
 # ---------------------------------------------------------------- Pix de apoio
@@ -224,7 +238,7 @@ def moldura(arquivo, titulo, descricao, corpo, ld=None):
   <link rel="canonical" href="{DOMINIO}/{arquivo}">{_cabeca_social(f"{DOMINIO}/{arquivo}", f"{titulo} · OndeCompro?", descricao, ld)}
   <link rel="icon" href="/favicon.ico" sizes="48x48">
   <link rel="icon" type="image/png" sizes="192x192" href="icones/icone-192.png">
-  <link rel="stylesheet" href="paginas.css?v=5">{_meta_adsense()}
+  <link rel="stylesheet" href="paginas.css?v=6">{_meta_adsense()}
 </head>
 <body class="paginas">
   <header class="topo">
@@ -379,25 +393,46 @@ def pagina_perguntas():
 
 
 def pagina_anuncie():
+    """Página para comércios de Ubatuba anunciarem (preços de entrada decididos pelo João em 07/12/2026)."""
+    assunto = "Quero anunciar no OndeCompro?"
+    msg = "Olá! Quero anunciar meu comércio no OndeCompro?. Meu comércio é: "
+    botoes = []
+    whats = ler_whatsapp()
+    if whats:
+        botoes.append(f'<a class="botao" href="https://wa.me/{whats}?text={urllib.parse.quote(msg)}" target="_blank" rel="noopener">Falar no WhatsApp</a>')
     if EMAIL:
-        assunto = "Quero anunciar no OndeCompro?"
-        contato = (f'<p><a class="botao" href="mailto:{esc(EMAIL)}?subject={esc(assunto)}">Quero anunciar</a></p>\n'
-                   f'    <p>Ou escreva para {contato_html()} contando o nome do seu comércio e o que você vende.</p>')
-    else:
-        contato = "<p>O contato para anunciar fica disponível em breve.</p>"
+        botoes.append(f'<a class="botao botao-2" href="mailto:{esc(EMAIL)}?subject={urllib.parse.quote(assunto)}">Mandar e-mail</a>')
+    contato = (f'<p class="botoes-anuncie">{" ".join(botoes)}</p>\n'
+               '    <p>Conte o nome do seu comércio, o que você vende e qual formato quer. A gente monta o anúncio com você.</p>'
+               if botoes else "<p>O contato para anunciar fica disponível em breve.</p>")
     corpo = f"""    <h1>Anuncie no OndeCompro?</h1>
     <p>O OndeCompro? é o app gratuito que compara os preços dos supermercados de Ubatuba. Quem abre o app está
     planejando as compras da casa: moradores da cidade e, na temporada, muita gente que alugou casa e vai fazer a
-    compra da semana.</p>
+    compra da semana. É o público certo para quem vende ou entrega alguma coisa em Ubatuba.</p>
 
-    <h2>Como é o anúncio</h2>
-    <p>Uma faixa de <b>Apoio</b> na tela inicial do app, logo abaixo do resumo dos mercados, com o nome do seu
-    comércio, uma frase curta, o telefone ou WhatsApp e o link do seu site ou Instagram. A faixa aparece para todo
-    mundo que abre o app.</p>
+    <h2>Onde o seu anúncio aparece</h2>
+    <ul>
+      <li><b>No app e no site:</b> faixa de <b>Apoio</b> na tela inicial, com o nome do seu comércio, uma frase curta,
+      o WhatsApp e o link do seu site ou Instagram. Aparece para todo mundo que abre o app.</li>
+      <li><b>Nas redes do OndeCompro?:</b> o Instagram e o Facebook recebem 6 posts por dia com as ofertas dos
+      mercados da cidade, e o canal do WhatsApp recebe as ofertas todo dia. O post patrocinado é um post só do
+      seu comércio, nessas mesmas redes, marcado como publicidade.</li>
+    </ul>
+
+    <h2>Preços</h2>
+    <div class="tabela"><table class="precos">
+      <thead><tr><th>Formato</th><th class="num">Preço</th></tr></thead>
+      <tbody>
+        <tr><td><b>Faixa no app e no site</b><small>o mês inteiro na tela inicial</small></td><td class="num">R$ 49/mês</td></tr>
+        <tr><td><b>Post patrocinado</b><small>no feed e nos Stories do Instagram e do Facebook</small></td><td class="num">R$ 29/post</td></tr>
+        <tr><td><b>Pacote</b><small>faixa no app + 4 posts patrocinados no mês</small></td><td class="num melhor">R$ 99/mês</td></tr>
+      </tbody>
+    </table></div>
+    <p><b>Primeiro mês pela metade do preço</b> para os primeiros anunciantes. Sem fidelidade: você pode parar quando quiser.</p>
 
     <h2>Quem pode anunciar</h2>
     <p>Comércios e serviços de Ubatuba e região: padaria, açougue, hortifrúti, farmácia, pet shop, gás e água,
-    delivery, restaurante, pousada, imobiliária de temporada, prestadores de serviço…</p>
+    delivery, restaurante, quiosque, pousada, imobiliária de temporada, prestadores de serviço…</p>
     <p class="nota">Para o app continuar neutro, <b>supermercados não anunciam</b>, e nenhum anúncio muda a ordem
     ou os preços mostrados no app.</p>
 
