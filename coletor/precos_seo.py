@@ -179,6 +179,42 @@ def gerar(itens, feed, P):
         partes.append(f'<div class="tabela"><table class="precos"><thead><tr><th>Produto</th>{cab}</tr></thead>'
                       f'<tbody>{corpo_tab}</tbody></table></div>'
                       '<p class="nota">Em verde, o menor preço de cada produto. Toque no nome para ver os detalhes no app.</p>')
+        # perguntas frequentes com as contas do dia (texto próprio de cada página, também para o Google)
+        faq = []
+        lider_txt = ""
+        if comparaveis:
+            ordem_v = sorted((m for m in vitorias if vitorias[m]), key=lambda m: -vitorias[m])
+            lider_txt = ", ".join(f"{nomes[m]} em {vitorias[m]}" for m in ordem_v)
+            faq.append((f"Qual mercado tem o {nome.lower()} mais barato em {cidade}?",
+                        f"Depende do produto. Entre os {len(comparaveis)} produtos de {nome.lower()} vendidos em mais de um "
+                        f"mercado, o menor preço ficou assim em {data}: {lider_txt} (empates contam para os dois)."))
+        mais_barato = min(achados, key=lambda it: min(o["p"] for o in it["o"].values()))
+        mmb, omb = min(mais_barato["o"].items(), key=lambda x: x[1]["p"])
+        faq.append((f"Quanto custa o {nome.lower()} mais barato em {cidade} hoje?",
+                    f"O menor preço encontrado em {data} foi {reais(omb['p'])}, do produto {mais_barato['n']}, no "
+                    f"{nomes.get(mmb, mmb)}. Para comparar tamanhos diferentes, veja o preço do quilo ou do litro de cada item."))
+        difs = [(max(o["p"] for o in it["o"].values()), min(o["p"] for o in it["o"].values())) for it in comparaveis]
+        difs = [(a_, b_) for a_, b_ in difs if a_ > 0]
+        if len(difs) >= 3:
+            pcts = sorted(round((a_ - b_) / a_ * 100) for a_, b_ in difs)
+            med = pcts[len(pcts) // 2]
+            maior = max(comparaveis, key=lambda it: max(o["p"] for o in it["o"].values()) - min(o["p"] for o in it["o"].values()))
+            pm = {m: o["p"] for m, o in maior["o"].items()}
+            faq.append((f"Vale a pena comparar o preço do {nome.lower()}?",
+                        f"Sim. No mesmo produto, a diferença típica entre o mercado mais barato e o mais caro é de {med}%. "
+                        f"A maior diferença hoje é em {maior['n']}: {reais(min(pm.values()))} no "
+                        f"{nomes.get(min(pm, key=pm.get), '')} contra {reais(max(pm.values()))} no {nomes.get(max(pm, key=pm.get), '')}."))
+        promos = [(it, m, o) for it in achados for m, o in it["o"].items() if o.get("pr") and (o["pr"].get("preco_de") or 0) > o["p"]]
+        if promos:
+            it_p, m_p, o_p = max(promos, key=lambda x: (x[2]["pr"]["preco_de"] - x[2]["p"]) / x[2]["pr"]["preco_de"])
+            pct_p = round((o_p["pr"]["preco_de"] - o_p["p"]) / o_p["pr"]["preco_de"] * 100)
+            faq.append((f"Tem {nome.lower()} em promoção em {cidade}?",
+                        f"Em {data}, {len(promos)} ofertas de {nome.lower()} estavam com preço promocional nos sites dos "
+                        f"mercados. O maior desconto era {it_p['n']} no {nomes.get(m_p, m_p)}: de "
+                        f"{reais(o_p['pr']['preco_de'])} por {reais(o_p['p'])} (-{pct_p}%)."))
+        if faq:
+            partes.append("<h2>Perguntas frequentes</h2>" + "".join(
+                f"<h3>{esc(q)}</h3><p>{esc(r)}</p>" for q, r in faq))
         if len(achados) > MAX_LINHAS:
             partes.append(f'<p>Mostramos {MAX_LINHAS} de {len(achados)} produtos. '
                           f'<a href="./?q={esc(slug.replace("-", " "))}">Ver todos no app</a>.</p>')
@@ -197,6 +233,9 @@ def gerar(itens, feed, P):
                   {"@type": "ListItem", "position": 1, "name": "OndeCompro?", "item": P.DOMINIO + "/"},
                   {"@type": "ListItem", "position": 2, "name": "Preços", "item": P.DOMINIO + "/precos.html"},
                   {"@type": "ListItem", "position": 3, "name": nome, "item": f"{P.DOMINIO}/{arquivo}"}]}]
+        if faq:
+            ld.append({"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [
+                {"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": r}} for q, r in faq]})
         corpo = (f"    <p class=\"migalha\"><a href=\"./\">Início</a> › <a href=\"precos.html\">Preços</a> › {esc(nome)}</p>\n"
                  f"    <h1>{esc(titulo)}</h1>\n    " + "\n    ".join(partes) + "\n")
         paginas[arquivo] = P.moldura(arquivo, titulo, desc, corpo, ld=ld)

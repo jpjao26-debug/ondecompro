@@ -467,3 +467,13 @@ div.voando { background: var(--pri); }
 
 /* preço de produto vendido por quilo */
 .por-kg{font-size:.7em;font-weight:600;opacity:.75;margin-left:1px}
+
+/* texto do fim da aba Início (gravado pelo robô no index.html) */
+.resumo-hoje{margin:22px 4px 8px;padding:16px 16px 6px;border-radius:16px;background:var(--cartao,#fff);color:var(--texto,#1f2937);font-size:.92rem;line-height:1.5;box-shadow:0 1px 3px rgba(0,0,0,.06)}
+.resumo-hoje h2{font-size:1.05rem;margin:0 0 8px}
+.resumo-hoje h3{font-size:.95rem;margin:14px 0 6px}
+.resumo-hoje p,.resumo-hoje ul{margin:0 0 10px}
+.resumo-hoje ul{padding-left:18px}
+.resumo-hoje a{color:#0d4fa0;text-decoration:underline}
+.resumo-hoje .lista-inicio{display:flex;flex-wrap:wrap;gap:6px 12px;list-style:none;padding:0}
+.conteudo > .resumo-hoje{margin-top:18px}

@@ -650,6 +650,25 @@ def gerar(itens, feed, hist):
         paginas.update(precos_seo.gerar(itens, feed, sys.modules[__name__]))
     except Exception as e:
         log(f"Páginas de preço: não consegui gerar ({e})")
+    try:  # mercado mais barato, ofertas de cada mercado, encartes e guia para turistas (para o Google)
+        from . import paginas_guia
+        snap = ler_json(DADOS / "resumos.json", {}).get(_semana(feed["data"]))
+        guias = paginas_guia.gerar(itens, feed, snap, sys.modules[__name__])
+        try:  # textos com análise (cesta básica, atacado, descontos com cadastro)
+            from . import artigos
+            guias.update(artigos.gerar(itens, feed, ler_json(DADOS / "resumos.json", {}), sys.modules[__name__]))
+        except Exception as e:
+            log(f"Artigos: não consegui gerar ({e})")
+        paginas.update(guias)
+        if "precos.html" in paginas:
+            lis = "".join(f'<li><a href="{a}">{esc(re.sub(r"<[^>]+>", "", h.split("<h1>", 1)[1].split("</h1>", 1)[0]))}</a></li>'
+                          for a, h in guias.items() if "<h1>" in h)
+            paginas["precos.html"] = paginas["precos.html"].replace(
+                '<p><a class="botao" href="./">Buscar qualquer produto no app</a></p>',
+                f'<h2>Ofertas e guias</h2><ul class="lista-precos">{lis}</ul>\n'
+                '    <p><a class="botao" href="./">Buscar qualquer produto no app</a></p>', 1)
+    except Exception as e:
+        log(f"Páginas de guia: não consegui gerar ({e})")
     for nome, conteudo in paginas.items():
         (SITE / nome).write_text(conteudo, encoding="utf-8", newline="\n")
     # mapa do site e robots para o Google achar as páginas
@@ -687,6 +706,14 @@ def gerar(itens, feed, hist):
         pix = gerar_pix()
         if pix:  # cartão "Apoie o OndeCompro?" da tela Início
             novo = novo.replace('<link rel="manifest"', f'<meta name="oc-pix" content="{esc(pix)}">\n  <link rel="manifest"', 1)
+        try:  # texto da página inicial (o Google lê; o app mostra no fim da aba Início)
+            from . import artigos
+            snap_i = ler_json(DADOS / "resumos.json", {}).get(_semana(feed["data"]))
+            bloco = artigos.bloco_inicio(itens, feed, snap_i, sys.modules[__name__])
+            novo = re.sub(r"\n?\s*<!-- resumo-hoje -->.*?<!-- /resumo-hoje -->", "", novo, flags=re.S)
+            novo = novo.replace("</main>", f"    <!-- resumo-hoje -->\n{bloco}\n    <!-- /resumo-hoje -->\n  </main>", 1)
+        except Exception as e:
+            log(f"Página inicial: não consegui montar o texto ({e})")
         if novo != h:
             index.write_text(novo, encoding="utf-8", newline="\n")
     log(f"Páginas: {len(paginas)} geradas")

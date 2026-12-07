@@ -105,7 +105,7 @@ BASICOS = re.compile(
     r"racao)\b")
 
 
-def escolher_ofertas(itens, limite=6):
+def escolher_ofertas(itens, limite=6, checar_foto=True):
     """Lista de ofertas úteis: [{n, f, m, p, m2, p2}] (m2/p2 = o mercado seguinte mais barato)."""
     cands = []
     for it in itens:
@@ -130,7 +130,7 @@ def escolher_ofertas(itens, limite=6):
     for _, it, m, p, m2, p2 in cands:
         if por_cat.get(it["c"], 0) >= 2 or por_mercado.get(m, 0) >= 3:
             continue
-        if foto(it["f"], 170, 170) is None:  # sem foto não entra
+        if checar_foto and foto(it["f"], 170, 170) is None:  # sem foto não entra (no post)
             continue
         lista.append({"k": it["k"], "n": it["n"], "f": it["f"], "m": m, "p": p, "m2": m2, "p2": p2})
         por_cat[it["c"]] = por_cat.get(it["c"], 0) + 1

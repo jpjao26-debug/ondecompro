@@ -14,6 +14,9 @@ const reduzir = () => !!(window.matchMedia && matchMedia("(prefers-reduced-motio
 const animavel = () => !reduzir() && !!document.body.animate;
 const vibrar = (ms = 10) => { try { if (navigator.vibrate) navigator.vibrate(ms); } catch {} };
 const ABAS = ["inicio", "catalogo", "favoritos", "encartes", "carrinho"];
+// texto "Preços dos mercados de Ubatuba hoje" que o robô grava no index.html (o Google lê sem JavaScript);
+// guardado antes da primeira tela e mostrado no fim da aba Início
+const RESUMO_HOJE = (() => { const el = document.getElementById("resumo-hoje"); return el ? el.outerHTML : ""; })();
 
 const FILTRO_VAZIO = { mercado: "todos", multi: false, promo: false, preco: "", categoria: "", marca: "" };
 const estado = {
@@ -777,6 +780,7 @@ function telaInicio() {
   }
   partes.push(faixaRedes());
   partes.push(cartaoPix());
+  if (RESUMO_HOJE) partes.push(RESUMO_HOJE);
   if (!baratos.length && !baixaram.length && !promos.length) partes.push(`<p class="vazio">Ainda não há comparações. Elas aparecem depois da primeira coleta completa.</p>`);
   partes.push(rodapeApp());
   return partes.join("");
