@@ -70,13 +70,8 @@ jobs:
           git config user.email "robo@ondecompro.local"
           python -m coletor.publicar
 
-      # Facebook e Instagram (só faz algo depois que os segredos META_* forem cadastrados)
-      - name: Postar nas redes
-        env:
-          META_PAGE_ID: ${{ secrets.META_PAGE_ID }}
-          META_PAGE_TOKEN: ${{ secrets.META_PAGE_TOKEN }}
-          META_IG_ID: ${{ secrets.META_IG_ID }}
-        run: python -m coletor.postar
+      # Facebook e Instagram: desde 07/12/2026 quem posta é o postar.yml (6 horários por dia);
+      # aqui só são gerados os posts (imagens e dados/posts_hoje.json, publicados no site)
 
       - name: Guardar a coleta para a próxima vez
         if: always()

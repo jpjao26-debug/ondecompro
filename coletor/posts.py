@@ -21,7 +21,7 @@ from datetime import datetime
 
 from PIL import Image, ImageDraw
 
-from .comum import DADOS, log, salvar_json
+from .comum import DADOS, ler_json, log, salvar_json
 from .imagem_semana import AZUL, AZUL2, CINZA, FUNDO, LINHA, OURO, VERDE, VERDE_CLARO, _fonte, _qr, _reais
 
 # produtos que entram no "produto do dia" (um por dia, em rodízio)
@@ -167,11 +167,11 @@ def _limpo(n, tam=48):
     return n if len(n) <= tam else n[: tam - 1].rstrip() + "…"
 
 
-def _ofertas_uteis(itens, nomes):
+def _ofertas_uteis(itens, nomes, usados=frozenset()):
     """Ofertas do dia no visual novo: o que está mais barato num mercado que nos outros (decisão do João, 05/12)."""
     from . import posts_visual
     try:
-        lista = posts_visual.escolher_ofertas(itens)
+        lista = posts_visual.escolher_ofertas(itens, excluir=usados)
     except Exception as e:
         log(f"Posts: escolha das ofertas falhou ({e})")
         return None
@@ -228,14 +228,14 @@ def _ofertas_dados(lista, nomes):
     return {"titulo": "Baixou de preço hoje", "cartoes": cartoes, "legenda": legenda, "link": "https://ondecomproubatuba.com.br/"}
 
 
-def _produto(itens, feed, nomes, dia, P):
+def _produto(itens, feed, nomes, ordem, P, excluir=frozenset()):
+    """Primeiro produto da lista 'ordem' (os menos usados nos últimos dias primeiro) que dá post."""
     from . import precos_seo
     termos = {t[0]: t for t in precos_seo.TERMOS}
-    ordem = [s for s in DO_DIA if s in termos]
-    for tentativa in range(len(ordem)):
-        slug = ordem[(dia + tentativa) % len(ordem)]
+    for slug in [s for s in ordem if s in termos]:
         _, nome, grupo, padrao, proib = termos[slug]
-        achados = [it for it in precos_seo._escolher(itens, padrao, proib, P._norm, pet=grupo == "Pet") if len(it["o"]) >= 2]
+        achados = [it for it in precos_seo._escolher(itens, padrao, proib, P._norm, pet=grupo == "Pet")
+                   if len(it["o"]) >= 2 and it["k"] not in excluir]
         if len(achados) < 3:
             continue
         try:  # visual novo: um produto com foto e o preço em cada mercado
@@ -301,6 +301,110 @@ def _ranking(snap, nomes):
             "link": "https://ondecomproubatuba.com.br/resumo.html"}
 
 
+# grade do dia (decidida pelo João em 07/12/2026): hora a partir da qual cada post pode ir para o Facebook/Instagram
+HORAS = {"ranking": 9, "ofertas": 9, "produto": 11, "mercado": 13, "produto2": 15, "tema": 18, "produto3": 20}
+MERCADOS_ROD = ["tenda", "shibata", "semar", "pao"]   # "Ofertas do <mercado>", um por dia, em rodízio
+TEMAS = ["atacado", "descontos", "cesta"]               # tema das 18h, em rodízio
+DIAS_SEM_REPETIR = 7
+HISTORICO = DADOS / "posts_historico.json"
+
+
+def _historico(hoje):
+    """{data: {"itens": [...], "slugs": [...], "mercado": m, "tema": t}} dos últimos 30 dias, sem o dia de hoje."""
+    h = ler_json(HISTORICO, {})
+    lim = datetime.strptime(hoje, "%Y-%m-%d").toordinal() - 30
+    return {d: v for d, v in h.items() if d != hoje and datetime.strptime(d, "%Y-%m-%d").toordinal() >= lim}
+
+
+def _recentes(hist, hoje, dias=DIAS_SEM_REPETIR):
+    lim = datetime.strptime(hoje, "%Y-%m-%d").toordinal() - dias
+    return {k for d, v in hist.items() if datetime.strptime(d, "%Y-%m-%d").toordinal() >= lim for k in v.get("itens", [])}
+
+
+def _por_uso(lista, hist, campo):
+    """A lista em ordem: nunca usados primeiro, depois do uso mais antigo para o mais recente."""
+    ultimo = {}
+    for d in sorted(hist):
+        v = hist[d].get(campo)
+        for x in (v if isinstance(v, list) else [v]):
+            if x:
+                ultimo[x] = d
+    return sorted(lista, key=lambda x: (ultimo.get(x, ""), lista.index(x)))
+
+
+def _post_lista(lista, titulo_arte, sub_arte, legenda, link, nomes):
+    if not lista or len(lista) < 4:
+        return None
+    lista = lista[:6] if len(lista) >= 6 else lista[:4]
+    return {"titulo": titulo_arte.title(), "visual": "ofertas", "ofertas": lista, "titulo_arte": titulo_arte,
+            "sub_arte": sub_arte, "legenda": legenda, "link": link}
+
+
+def _curto(n, tam=42):
+    from . import posts_visual
+    c = posts_visual.nome_curto(n)
+    while len(c) > tam and " " in c:
+        c = c.rsplit(" ", 1)[0]
+    return c
+
+
+def _mercado_post(itens, nomes, ordem, usados):
+    from . import posts_visual
+    for m in ordem:
+        if m not in nomes:
+            continue
+        lista = posts_visual.escolher_ofertas(itens, excluir=usados, mercado=m)
+        if len(lista) >= 4:
+            x = lista[0]
+            legenda = (f"🏷️ Ofertas do {nomes[m]} hoje: o que está mais barato lá do que nos outros mercados de Ubatuba.\n\n"
+                       f"Destaque: {_curto(x['n'])} por {_reais(x['p'])}.\n\n"
+                       "Compare qualquer produto grátis: link na bio\n" + CANAL_TXT + TAGS)
+            d = _post_lista(lista, f"OFERTAS DO {nomes[m].upper()}", "Mais barato aqui do que nos outros mercados hoje",
+                            legenda, "https://ondecomproubatuba.com.br/ofertas-" + {"pao": "pao-de-acucar"}.get(m, m) + "-ubatuba.html", nomes)
+            if d:
+                d["mercado"] = m
+                return d
+    return None
+
+
+def _tema_post(itens, nomes, ordem, usados):
+    from . import posts_visual
+    for tema in ordem:
+        if tema == "atacado":
+            lista = posts_visual.escolher_atacado(itens, excluir=usados)
+            if len(lista) >= 4:
+                legenda = ("📦 Atacado que compensa no Tenda: levando a quantidade mínima, estes produtos ficam mais baratos "
+                           "do que em qualquer outro mercado de Ubatuba.\n\n"
+                           "Faça as contas do atacado: link na bio\n" + CANAL_TXT + TAGS)
+                d = _post_lista(lista, "ATACADO QUE COMPENSA", "Tenda: levando a quantidade, fica mais barato que nos outros",
+                                legenda, "https://ondecomproubatuba.com.br/atacado-tenda-vale-a-pena.html", nomes)
+                if d:
+                    d["tema"] = tema
+                    return d
+        elif tema == "descontos":
+            lista = posts_visual.escolher_descontos(itens, excluir=usados)
+            if len(lista) >= 4:
+                legenda = ("💳 Com cadastro sai mais barato: Descontou do Tenda e clube Semar. Com o desconto, estes produtos "
+                           "ficam pelo menor preço de Ubatuba.\n\n"
+                           "Veja quanto se economiza: link na bio\n" + CANAL_TXT + TAGS)
+                d = _post_lista(lista, "COM CADASTRO SAI MAIS BARATO", "Descontou (Tenda) e clube Semar: o menor preço da cidade",
+                                legenda, "https://ondecomproubatuba.com.br/descontos-clube-ubatuba.html", nomes)
+                if d:
+                    d["tema"] = tema
+                    return d
+        elif tema == "cesta":
+            linhas = posts_visual.escolher_cesta(itens)
+            if linhas:
+                smin = sum(min(ps.values()) for _, ps in linhas)
+                smax = sum(max(ps.values()) for _, ps in linhas)
+                legenda = (f"🧺 Cesta básica em Ubatuba hoje: {len(linhas)} produtos iguais saem por {_reais(smin)} comprando "
+                           f"cada um onde está mais barato, contra {_reais(smax)} no mais caro.\n\n"
+                           "A conta completa: link na bio\n" + CANAL_TXT + TAGS)
+                return {"titulo": "Cesta básica hoje", "visual": "cesta", "cesta": linhas, "legenda": legenda,
+                        "link": "https://ondecomproubatuba.com.br/cesta-basica-ubatuba.html", "tema": tema}
+    return None
+
+
 def gerar(itens, feed, snap, P):
     """Gera as imagens, a página postar.html e dados/posts_hoje.json."""
     nomes = {m: v.get("nome", m) for m, v in (feed.get("mercados") or {}).items()}
@@ -313,11 +417,39 @@ def gerar(itens, feed, snap, P):
     for f in pasta.glob("*"):
         if not f.name.startswith(hoje):
             f.unlink()  # só ficam os posts do dia
+    # nada se repete por 7 dias: produtos já usados ficam de fora; produtos do dia, mercado e tema em rodízio
+    hist = _historico(hoje)
+    usados = set(_recentes(hist, hoje))
     candidatos = []
     if segunda:
         candidatos.append(("ranking", _ranking(snap, nomes)))
-    candidatos.append(("ofertas", _ofertas_uteis(itens, nomes) or _ofertas(mapa, feed, nomes)))
-    candidatos.append(("produto", _produto(itens, feed, nomes, dia, P)))
+    of = _ofertas_uteis(itens, nomes, usados) or _ofertas(mapa, feed, nomes)
+    candidatos.append(("ofertas", of))
+    for x in (of or {}).get("ofertas", []):
+        usados.add(x["k"])
+    mp = _mercado_post(itens, nomes, _por_uso(MERCADOS_ROD, hist, "mercado"), usados)
+    for x in (mp or {}).get("ofertas", []):
+        usados.add(x["k"])
+    tm = _tema_post(itens, nomes, _por_uso(TEMAS, hist, "tema"), usados)
+    for x in (tm or {}).get("ofertas", []):
+        usados.add(x["k"])
+    ordem = _por_uso(list(DO_DIA), hist, "slugs")
+    prods = []
+    for _ in range(3):
+        pr = _produto(itens, feed, nomes, [s for s in ordem if s not in {p.get("slug") for p in prods}], P, usados)
+        if not pr:
+            break
+        prods.append(pr)
+        if pr.get("destaque"):
+            usados.add(pr["destaque"]["k"])
+    candidatos.append(("produto", prods[0] if prods else None))
+    candidatos.append(("mercado", mp))
+    candidatos.append(("produto2", prods[1] if len(prods) > 1 else None))
+    candidatos.append(("tema", tm))
+    candidatos.append(("produto3", prods[2] if len(prods) > 2 else None))
+    hist[hoje] = {"itens": sorted(usados - set(_recentes(hist, hoje))), "slugs": [p.get("slug") for p in prods],
+                  "mercado": (mp or {}).get("mercado"), "tema": (tm or {}).get("tema")}
+    salvar_json(HISTORICO, hist)
     posts = []
     for tipo, dados in candidatos:
         if not dados:
@@ -331,7 +463,7 @@ def gerar(itens, feed, snap, P):
                                         ("-story", (1080, 1920), True)):
             img = _desenhar(tipo, dados, w, h, "Ubatuba", dados["link"], stories)
             img.save(pasta / f"{base}{sufixo}.jpg", "JPEG", quality=90, optimize=True)
-        post = {"id": base, "tipo": tipo, "legenda": dados["legenda"], "link": dados["link"],
+        post = {"id": base, "tipo": tipo, "hora": HORAS.get(tipo, 12), "legenda": dados["legenda"], "link": dados["link"],
                 "imagem": f"compartilhar/posts/{base}.jpg", "vertical": f"compartilhar/posts/{base}-vertical.jpg",
                 "story": f"compartilhar/posts/{base}-story.jpg"}
         if _video(pasta / f"{base}-story.jpg", pasta / f"{base}-tiktok.mp4"):  # topo e pé livres (botões do TikTok)
@@ -347,6 +479,10 @@ def gerar(itens, feed, snap, P):
     except Exception as e:
         log(f"Vídeo do TikTok: erro ({e})")
     salvar_json(DADOS / "posts_hoje.json", {"data": hoje, "posts": posts})
+    try:  # cópia no site: o robô que só posta (postar.yml) lê daqui
+        salvar_json(P.SITE / "dados" / "posts_hoje.json", {"data": hoje, "posts": posts})
+    except Exception as e:
+        log(f"Posts: não consegui copiar posts_hoje.json para o site ({e})")
     _pagina(posts, hoje, P)
     log(f"Posts do dia: {', '.join(p['tipo'] for p in posts) or 'nenhum'}")
     return posts
@@ -354,7 +490,9 @@ def gerar(itens, feed, snap, P):
 
 def _pagina(posts, hoje, P):
     esc = html.escape
-    nomes_tipo = {"ranking": "Ranking da semana", "ofertas": "Ofertas do dia", "produto": "Produto do dia"}
+    nomes_tipo = {"ranking": "Ranking da semana (9h)", "ofertas": "Ofertas do dia (9h)", "produto": "Qual é mais barato? (11h)",
+                  "mercado": "Ofertas de um mercado (13h)", "produto2": "Qual é mais barato? (15h)",
+                  "tema": "Tema do dia (18h)", "produto3": "Qual é mais barato? (20h)"}
     blocos = ""
     for p in sorted(posts, key=lambda p: p["tipo"] != "tiktok"):
         if p["tipo"] == "tiktok":

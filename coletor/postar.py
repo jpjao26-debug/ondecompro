@@ -6,8 +6,9 @@ META_PAGE_ID, META_PAGE_TOKEN e META_IG_ID). Sem esses segredos, não faz nada.
 
 Regras para não errar:
 - cada post é publicado uma vez só em cada rede (o que já foi fica anotado em dados/postagens.json);
-- horários: ranking a partir das 7h (só segunda), ofertas a partir das 11h, produto do dia a partir das 17h;
-  se uma coleta atrasar ou falhar, a próxima do mesmo dia publica o que faltou;
+- horários: cada post traz a hora a partir da qual pode ir ao ar (grade de 6 posts por dia, decidida em 07/12/2026:
+  9h ofertas, 11h produto, 13h ofertas de um mercado, 15h produto, 18h tema do dia, 20h produto);
+  quem posta é o postar.yml (6 vezes por dia, sem coletar preços); se um horário falhar, o próximo publica o que faltou;
 - antes de postar, confere se a imagem do dia já está no ar no site (o Instagram busca a imagem pelo link);
 - no Instagram, espera a Meta terminar de processar a imagem antes de publicar;
 - no máximo 3 tentativas por post e por rede; erro de chave vencida avisa no relatório.
@@ -29,7 +30,7 @@ DOMINIO = "https://ondecomproubatuba.com.br"
 VERSAO = os.getenv("META_API_VERSION", "v25.0")
 GRAPH = f"https://graph.facebook.com/{VERSAO}"
 ESTADO = DADOS / "postagens.json"
-HORA_MINIMA = {"ranking": 7, "ofertas": 11, "produto": 17}
+HORA_MINIMA = {"ranking": 9, "ofertas": 9, "produto": 11}  # posts antigos, sem o campo "hora"
 MAX_TENTATIVAS = 3
 
 
@@ -189,9 +190,10 @@ def main():
         redes["instagram_story"] = ("story", lambda u, l: _story_instagram(ig_id, token, u))
     resumo = []
     for p in pacote.get("posts", []):
-        if p["tipo"] not in HORA_MINIMA:  # o vídeo do TikTok não vai para o Facebook/Instagram
+        hora = p.get("hora", HORA_MINIMA.get(p["tipo"]))
+        if hora is None or p["tipo"] == "tiktok":  # o vídeo do TikTok não vai para o Facebook/Instagram
             continue
-        if agora.hour < HORA_MINIMA[p["tipo"]]:
+        if agora.hour < hora:
             continue
         reg = estado.setdefault(p["id"], {})
         faltam = [r for r in redes if p.get(redes[r][0]) and not reg.get(r)

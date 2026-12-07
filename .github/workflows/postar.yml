@@ -1,0 +1,48 @@
+name: Postar nas redes
+
+# Publica os posts do dia no Facebook e no Instagram (feed e Stories), na grade de 6 horários
+# decidida em 07/12/2026: 9h, 11h, 13h, 15h, 18h e 20h em Brasília (12, 14, 16, 18, 21 e 23h UTC).
+# Não coleta preços: lê os posts que o robô de preços já publicou no site (dados/posts_hoje.json).
+# Cada post tem a hora a partir da qual pode ir ao ar; o que já foi postado fica em dados/postagens.json.
+on:
+  schedule:
+    - cron: "7 12,14,16,18,21,23 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: postar-redes
+  cancel-in-progress: false
+
+jobs:
+  postar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      TZ: America/Sao_Paulo
+      PYTHONUTF8: "1"
+      META_PAGE_ID: ${{ secrets.META_PAGE_ID }}
+      META_PAGE_TOKEN: ${{ secrets.META_PAGE_TOKEN }}
+      META_IG_ID: ${{ secrets.META_IG_ID }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Instalar
+        run: pip install requests
+
+      - name: Pegar os posts do dia no site publicado
+        run: |
+          git fetch -q --depth 1 origin gh-pages
+          git show FETCH_HEAD:dados/posts_hoje.json > dados/posts_hoje.json || echo "ainda não há posts publicados"
+
+      - name: Postar
+        run: |
+          git config user.name "robo-ondecompro"
+          git config user.email "robo@ondecompro.local"
+          python -m coletor.postar

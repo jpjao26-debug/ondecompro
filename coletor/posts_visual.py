@@ -105,18 +105,21 @@ BASICOS = re.compile(
     r"racao)\b")
 
 
-def escolher_ofertas(itens, limite=6, checar_foto=True):
-    """Lista de ofertas úteis: [{n, f, m, p, m2, p2}] (m2/p2 = o mercado seguinte mais barato)."""
+def escolher_ofertas(itens, limite=6, checar_foto=True, excluir=frozenset(), mercado=None):
+    """Lista de ofertas úteis: [{n, f, m, p, m2, p2}] (m2/p2 = o mercado seguinte mais barato).
+    excluir: produtos já usados nos últimos dias; mercado: só onde esse mercado é o mais barato."""
     cands = []
     for it in itens:
         n = _norm(it.get("n"))
-        if it.get("c") not in CATEGORIAS or ALCOOL.search(n) or not it.get("f"):
+        if it.get("c") not in CATEGORIAS or ALCOOL.search(n) or not it.get("f") or it["k"] in excluir:
             continue
         ofs = sorted((o["p"], m) for m, o in it["o"].items() if o.get("p"))
-        if len(ofs) < 3:
+        if len(ofs) < (2 if mercado else 3):
             continue
         p, m = ofs[0]
         p2, m2 = ofs[1]
+        if mercado and (m != mercado or p2 <= p):
+            continue
         if p < 2 or p > 60 or ofs[-1][0] / p > 2.0:  # muito barato, caro, ou diferença grande demais (erro de cadastro)
             continue
         eco = p2 - p
@@ -128,7 +131,7 @@ def escolher_ofertas(itens, limite=6, checar_foto=True):
     cands.sort(key=lambda x: -x[0])
     lista, por_cat, por_mercado = [], {}, {}
     for _, it, m, p, m2, p2 in cands:
-        if por_cat.get(it["c"], 0) >= 2 or por_mercado.get(m, 0) >= 3:
+        if por_cat.get(it["c"], 0) >= 2 or (not mercado and por_mercado.get(m, 0) >= 3):
             continue
         if checar_foto and foto(it["f"], 170, 170) is None:  # sem foto não entra (no post)
             continue
@@ -154,6 +157,109 @@ def escolher_produto(achados):
         if foto(it["f"], 300, 300) is not None:
             return it
     return None
+
+
+def _pode(it, excluir):
+    return (it.get("f") and it["k"] not in excluir and it.get("c") in CATEGORIAS
+            and not ALCOOL.search(_norm(it.get("n"))))
+
+
+def _filtrar_fotos(cands, limite, checar_foto):
+    lista, por_cat = [], {}
+    for _, it, x in cands:
+        if por_cat.get(it.get("c"), 0) >= 2:
+            continue
+        if checar_foto and foto(it["f"], 170, 170) is None:
+            continue
+        lista.append(x)
+        por_cat[it.get("c")] = por_cat.get(it.get("c"), 0) + 1
+        if len(lista) == limite:
+            break
+    return lista
+
+
+def escolher_atacado(itens, limite=6, checar_foto=True, excluir=frozenset()):
+    """Atacado do Tenda que compensa: levando a quantidade, fica mais barato que em qualquer outro mercado."""
+    cands = []
+    for it in itens:
+        o = it["o"].get("tenda") or {}
+        if not o.get("at") or not o.get("p") or not _pode(it, excluir):
+            continue
+        faixa = min(o["at"], key=lambda x: x.get("qtd") or 99)
+        pa, qtd = faixa.get("preco"), faixa.get("qtd") or 0
+        outros = [x["p"] for m, x in it["o"].items() if m != "tenda" and x.get("p")]
+        if not pa or pa >= o["p"] or not outros or pa >= min(outros) or o["p"] / pa > 1.6:
+            continue
+        pct = round((o["p"] - pa) / o["p"] * 100)
+        nota = (min(outros) - pa) / min(outros) * 100 * (2 if BASICOS.search(_norm(it["n"])) else 1)
+        cands.append((nota, it, {"k": it["k"], "n": it["n"], "f": it["f"], "m": "tenda", "p": pa,
+                                 "selo": f"-{pct}%", "linha": f"levando {qtd}+ un. · normal {_reais(o['p'])}"}))
+    cands.sort(key=lambda x: -x[0])
+    return _filtrar_fotos(cands, limite, checar_foto)
+
+
+def escolher_descontos(itens, limite=6, checar_foto=True, excluir=frozenset()):
+    """Preço com cadastro (Descontou do Tenda e clube Semar) que deixa o produto mais barato da cidade."""
+    cands = []
+    for it in itens:
+        if not _pode(it, excluir):
+            continue
+        for m in ("tenda", "semar"):
+            o = it["o"].get(m) or {}
+            por = de = None
+            if m == "tenda":
+                pr = o.get("pr") or {}
+                if "descontou" in (pr.get("tipo") or "").lower() and (pr.get("preco_de") or 0) > o.get("p", 0):
+                    por, de = o["p"], pr["preco_de"]
+            elif o.get("av"):
+                mm = re.search(r"R\$\s*([\d.]+,\d{2})", o["av"])
+                if mm:
+                    v = float(mm.group(1).replace(".", "").replace(",", "."))
+                    if 0 < v < o.get("p", 0):
+                        por, de = v, o["p"]
+            if not por:
+                continue
+            outros = [x["p"] for mx, x in it["o"].items() if mx != m and x.get("p")]
+            if outros and por > min(outros):
+                continue
+            pct = round((de - por) / de * 100)
+            if pct < 5:
+                continue
+            nota = pct * (1 + 0.3 * len(outros)) * (2 if BASICOS.search(_norm(it["n"])) else 1)
+            cands.append((nota, it, {"k": it["k"], "n": it["n"], "f": it["f"], "m": m, "p": por, "selo": f"-{pct}%",
+                                     "linha": f"com cadastro · sem: {_reais(de)}"}))
+    cands.sort(key=lambda x: -x[0])
+    vistos, unicos = set(), []
+    for c in cands:
+        if c[1]["k"] not in vistos:
+            vistos.add(c[1]["k"])
+            unicos.append(c)
+    return _filtrar_fotos(unicos, limite, checar_foto)
+
+
+CESTA = [
+    ("Arroz Camil 5kg", r"^arroz branco camil tipo 1 .*5\s?kg"),
+    ("Feijão Kicaldo 1kg", r"^feijao carioca tipo 1 kicaldo .*1\s?kg"),
+    ("Açúcar União 1kg", r"^acucar refinado uniao .*1\s?kg"),
+    ("Óleo Liza 900ml", r"^oleo de soja tipo 1 liza .*900\s?ml"),
+    ("Café Brasileiro 500g", r"^cafe torrado e moido a vacuo tradicional cafe brasileiro .*500\s?g"),
+    ("Leite Serramar 1L", r"^leite pasteurizado integral serramar .*1\s?l"),
+    ("Macarrão Adria 500g", r"^macarrao de semola com ovos espaguete 8 adria .*500\s?g"),
+    ("Farinha Dona Benta 1kg", r"^farinha de trigo tipo 1 tradicional dona benta .*1\s?kg"),
+    ("Margarina Claybom 500g", r"^margarina cremosa com creme de leite e sal claybom .*500\s?g"),
+    ("Sal Cisne 1kg", r"^sal refinado tradicional cisne .*1\s?kg"),
+    ("Molho Salsaretti 300g", r"^molho de tomate salsaretti tradicional .*300\s?g"),
+    ("Detergente Limpol 500ml", r"^detergente liquido coco bom bril limpol .*500\s?ml"),
+]
+
+
+def escolher_cesta(itens):
+    linhas = []
+    for rot, padrao in CESTA:
+        it = next((i for i in itens if re.search(padrao, _norm(i["n"])) and len(i["o"]) >= 2), None)
+        if it:
+            linhas.append((rot, {m: o["p"] for m, o in it["o"].items() if o.get("p") and m != "maximo"}))
+    return linhas if len(linhas) >= 8 else None
 
 
 # ---------------------------------------------------------------- desenho
@@ -244,7 +350,8 @@ def _sombra(im, caixa, raio):
 
 def _arte_ofertas(dados, nomes, cores, w=1080, h=1350, fundo=None):
     im = fundo or _fundo(w, h)
-    _topo(im, "OFERTAS DO DIA", "Mesmo produto, mais barato em Ubatuba hoje", dados["data_curta"])
+    _topo(im, dados.get("titulo_arte", "OFERTAS DO DIA"), dados.get("sub_arte", "Mesmo produto, mais barato em Ubatuba hoje"),
+          dados["data_curta"])
     d = ImageDraw.Draw(im)
     lista = dados["ofertas"][:6]
     cw, ch, gx, gy, y0 = (w - 120 - 24) // 2, 296, 24, 20, 284
@@ -260,9 +367,9 @@ def _arte_ofertas(dados, nomes, cores, w=1080, h=1350, fundo=None):
         ft = foto(x["f"], tf, tf)
         if ft:
             im.paste(ft, (X + 20 + (tf - ft.width) // 2, Y + 24 + (tf - ft.height) // 2))
-        pct = round((x["p2"] - x["p"]) / x["p2"] * 100)
+        s = x.get("selo") or f"-{round((x['p2'] - x['p']) / x['p2'] * 100)}%"
         d.ellipse([X + cw - 112, Y - 22, X + cw - 6, Y + 84], fill=OURO)
-        s, fs = f"-{pct}%", _f(32, "estreita")
+        fs = _f(32, "estreita")
         d.text((X + cw - 59 - d.textlength(s, font=fs) / 2, Y + 12), s, font=fs, fill=AZUL)
         tx = X + tf + 35
         tw = cw - tf - 35 - 20
@@ -275,7 +382,7 @@ def _arte_ofertas(dados, nomes, cores, w=1080, h=1350, fundo=None):
         for i, linha in enumerate(_quebrar(d, nome_curto(x["n"]), fn, tw, 2)):
             d.text((tx, ty + 46 + i * 29), linha, font=fn, fill=ESCURO)
         d.text((X + 22, Y + 198 + extra), _reais(x["p"]), font=_f(52, "estreita"), fill=VERDE)
-        e = f"{_reais(x['p2'] - x['p'])} a menos que no {nomes.get(x['m2'], x['m2'])}"
+        e = x.get("linha") or f"{_reais(x['p2'] - x['p'])} a menos que no {nomes.get(x['m2'], x['m2'])}"
         fe = _f(21, "normal")
         d.text((X + 24, Y + 258 + extra), _quebrar(d, e, fe, cw - 44, 1)[0], font=fe, fill=CINZA)
     _rodape(im, h - 112, "ondecomproubatuba.com.br")
@@ -323,9 +430,63 @@ def _arte_produto(dados, nomes, cores, w=1080, h=1350, fundo=None):
     return im
 
 
+def _arte_cesta(dados, nomes, cores, w=1080, h=1350, fundo=None):
+    im = fundo or _fundo(w, h)
+    _topo(im, "CESTA BÁSICA HOJE", "Os mesmos produtos nos mercados de Ubatuba", dados["data_curta"])
+    d = ImageDraw.Draw(im)
+    linhas = dados["cesta"]
+    mks = [m for m in ("tenda", "shibata", "semar", "pao") if any(m in ps for _, ps in linhas)]
+    X, Y, W, rh = 40, 278, w - 80, 58
+    H = 106 + len(linhas) * rh + 156
+    _sombra(im, (X, Y, X + W, Y + H), 30)
+    d.rounded_rectangle([X, Y, X + W, Y + H], 30, fill=BRANCO)
+    c0 = X + 330
+    cw = (W - 330 - 14) // max(1, len(mks))
+    for j, m in enumerate(mks):
+        cx = c0 + j * cw
+        d.rounded_rectangle([cx + 6, Y + 18, cx + cw - 6, Y + 92], 16, fill=_hex(cores.get(m)))
+        nm = nomes.get(m, m)
+        ls = nm.split(" ", 1) if len(nm) > 9 and " " in nm else [nm]
+        if len(ls) == 2 and ls[1].startswith("de "):
+            ls = [ls[0] + " de", ls[1][3:]]
+        f = _f(24 if len(ls) == 1 else 21)
+        for k, l in enumerate(ls):
+            d.text((cx + cw / 2 - d.textlength(l, font=f) / 2, Y + 55 - (len(ls) * 26) // 2 + k * 26), l, font=f, fill=BRANCO)
+    smin = smax = 0
+    for r_, (rot, ps) in enumerate(linhas):
+        yy = Y + 106 + r_ * rh
+        if r_ % 2 == 0:
+            d.rectangle([X + 10, yy, X + W - 10, yy + rh], fill=(244, 247, 251))
+        d.text((X + 22, yy + 16), rot, font=_f(24, "estreita"), fill=ESCURO)
+        menor = min(ps.values())
+        smin += menor
+        smax += max(ps.values())
+        for j, m in enumerate(mks):
+            cx = c0 + j * cw
+            if m not in ps:
+                t, f, cor = "–", _f(26, "normal"), (170, 178, 190)
+            else:
+                t = _reais(ps[m]).replace("R$ ", "")
+                f = _f(28, "estreita")
+                melhor = ps[m] <= menor + 0.005
+                cor = BRANCO if melhor else ESCURO
+                if melhor:
+                    d.rounded_rectangle([cx + 8, yy + 7, cx + cw - 8, yy + rh - 7], 14, fill=VERDE)
+            d.text((cx + cw / 2 - d.textlength(t, font=f) / 2, yy + 13), t, font=f, fill=cor)
+    yb = Y + 106 + len(linhas) * rh + 16
+    d.text((X + 24, yb), "Comprando cada item onde está mais barato:", font=_f(26, "normal"), fill=ESCURO)
+    fv = _f(46, "estreita")
+    d.text((X + 24, yb + 38), _reais(smin), font=fv, fill=VERDE)
+    d.text((X + 44 + d.textlength(_reais(smin), font=fv), yb + 52), f"em vez de {_reais(smax)} no mais caro",
+           font=_f(26, "normal"), fill=CINZA)
+    d.text((X + 24, yb + 98), "Em verde: o menor preço · preços dos sites dos mercados", font=_f(20, "normal"), fill=CINZA)
+    _rodape(im, h - 112, "ondecomproubatuba.com.br")
+    return im
+
+
 def desenhar(dados, w, h, nomes, cores):
     """Arte no tamanho pedido (1080x1350 ou 1080x1920)."""
-    fazer = _arte_ofertas if dados["visual"] == "ofertas" else _arte_produto
+    fazer = {"ofertas": _arte_ofertas, "produto": _arte_produto, "cesta": _arte_cesta}[dados["visual"]]
     if h <= 1350:
         arte = fazer(dados, nomes, cores)
         return arte.resize((w, h), Image.LANCZOS) if (w, h) != arte.size else arte
