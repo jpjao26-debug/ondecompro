@@ -50,8 +50,9 @@
     d.className = "oc-cookies";
     d.setAttribute("role", "dialog");
     d.setAttribute("aria-label", "Cookies e anúncios");
-    d.innerHTML = '<p>O OndeCompro? é gratuito e se mantém com anúncios do Google, que usam cookies. ' +
-      'Você aceita esses cookies? Se recusar, o app continua igual, só que sem anúncios. ' +
+    d.innerHTML = '<p>O OndeCompro? é gratuito e se mantém com anúncios do Google, que usam cookies, assim como a contagem ' +
+      'de visitas (Google Analytics). Você aceita esses cookies? Se recusar, o app continua igual, só que sem anúncios ' +
+      'e sem cookies de estatística. ' +
       '<a href="privacidade.html">Saiba mais</a></p>' +
       '<div class="oc-botoes"><button type="button" data-oc="nao">Recusar</button><button type="button" data-oc="sim">Aceitar</button></div>';
     d.addEventListener("click", (ev) => {
@@ -60,6 +61,7 @@
       const antes = ler();
       gravar(b.dataset.oc);
       d.remove();
+      document.dispatchEvent(new CustomEvent("oc-cookies", { detail: b.dataset.oc })); // avisa o contador de visitas
       if (b.dataset.oc === "sim") carregar();
       else if (antes === "sim") location.reload(); // tira os anúncios que já estavam carregados
     });

@@ -3,6 +3,7 @@ name: Robô de preços
 # Coleta os preços dos mercados de Ubatuba e atualiza o app, sem usar o PC.
 # Horário do GitHub é UTC: 10h, 15h e 21h UTC = 7h, 12h e 18h em Brasília.
 # (o GitHub às vezes começa alguns minutos atrasado em horários cheios)
+# Se o site de um mercado travar, a coleta segue sem ele depois de 75 min (coletor/rodar.py).
 on:
   schedule:
     - cron: "4 10,15,21 * * *"

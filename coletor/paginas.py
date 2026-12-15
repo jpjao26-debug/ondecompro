@@ -256,7 +256,8 @@ def moldura(arquivo, titulo, descricao, corpo, ld=None):
     <p>{esc(AVISO_AMAZON)}</p>""" if AMAZON_TAG else ""}
     <p>Contato: {contato_html()}</p>
   </footer>
-  <script src="anuncios.js?v=2"></script>
+  <script src="analitica.js?v=1"></script>
+  <script src="anuncios.js?v=3"></script>
 </body>
 </html>
 """
@@ -464,6 +465,12 @@ def pagina_privacidade():
     dados técnicos das visitas (como o endereço IP e o tipo de navegador) por segurança e funcionamento. Esses
     registros são tratados pelo GitHub conforme a <a href="https://docs.github.com/pt/site-policy/privacy-policies/github-general-privacy-statement">declaração de privacidade do GitHub</a>.
     Nós não temos acesso a eles.</p>
+
+    <h2>Contagem de visitas</h2>
+    <p>Para saber quantas pessoas usam o app e quais páginas são mais vistas, o OndeCompro? usa o
+    <b>Google Analytics</b>. Antes de você aceitar os cookies, ele funciona sem cookies e só recebe contagens
+    anônimas, sem identificar você. Se você aceitar, ele passa a usar cookies de estatística. Se recusar, continua
+    sem cookies. A escolha é a mesma do aviso de cookies e pode ser mudada a qualquer momento.</p>
 
     <h2>Anúncios e cookies</h2>
     <p>O OndeCompro? pode exibir anúncios do <b>Google AdSense</b> para cobrir os custos do app. Quando os

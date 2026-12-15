@@ -36,8 +36,14 @@ def guardar_historico():
         log("Histórico: nada novo para guardar")
         return
     git("commit", "-m", f"Preços de {hoje()}")
-    if git("push", checar=False).returncode != 0:
-        git("pull", "--rebase", "--autostash")
+    for _ in range(3):  # o robô de postagem (postar.yml) pode ter gravado alguma coisa no meio tempo
+        if git("push", checar=False).returncode == 0:
+            break
+        # "-X theirs" no rebase = em conflito, fica a versão desta coleta
+        r = git("pull", "--rebase", "-X", "theirs", "--autostash", checar=False)
+        if r.returncode != 0:
+            git("rebase", "--abort", checar=False)
+    else:
         git("push")
     log("Histórico guardado no GitHub")
 
@@ -98,12 +104,19 @@ def publicar_site(sempre=False):
 
 
 def main():
-    try:
-        guardar_historico()
+    erro = None
+    try:  # o app primeiro: é o que as pessoas veem
         # no PC (bat "publicar") publica sempre; na nuvem só quando algo mudou
         publicar_site(sempre=not os.getenv("GITHUB_ACTIONS"))
     except Exception as e:
-        log(f"Falha ao publicar: {e}")
+        erro = e
+        log(f"Falha ao publicar o app: {e}")
+    try:
+        guardar_historico()
+    except Exception as e:
+        erro = erro or e
+        log(f"Falha ao guardar o histórico: {e}")
+    if erro:
         sys.exit(1)
 
 

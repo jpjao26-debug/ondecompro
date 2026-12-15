@@ -133,15 +133,16 @@ def _guardar_estado():
         return
     from .publicar import git
     from .comum import hoje
-    arquivos = [f for f in ("dados/postagens.json", "dados/relatorio_coleta.json", "dados/postar_status.json")
-                if (RAIZ / f).exists()]
+    arquivos = [f for f in ("dados/postagens.json", "dados/postar_status.json") if (RAIZ / f).exists()]
     git("add", *arquivos)
     if git("diff", "--cached", "--quiet", checar=False).returncode == 0:
         return
     git("commit", "-m", f"Postagens de {hoje()}")
-    if git("push", checar=False).returncode != 0:
-        git("pull", "--rebase", "--autostash")
-        git("push")
+    for _ in range(3):  # o robô de preços pode ter gravado alguma coisa no meio tempo
+        if git("push", checar=False).returncode == 0:
+            return
+        git("pull", "--rebase", "-X", "theirs", "--autostash", checar=False)
+    git("push")
 
 
 def _anotar_relatorio(resumo):
@@ -234,8 +235,6 @@ def main():
     salvar_json(ESTADO, estado)
     devidos = [p["id"] for p in pacote.get("posts", []) if p.get("hora") is not None and agora.hour >= p["hora"]]
     _status("ok", devidos=devidos, resumo=resumo[-12:])
-    if resumo:
-        _anotar_relatorio(resumo)
     _guardar_estado()
 
 

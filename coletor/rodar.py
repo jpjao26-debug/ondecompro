@@ -6,7 +6,7 @@ Uso:  python -m coletor.rodar            (todos os mercados)
 import os
 import sys
 import traceback
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as TempoEsgotado, as_completed
 from pathlib import Path
 
 import hashlib
@@ -18,6 +18,9 @@ from .comum import DADOS, RAIZ, agora_br, ler_json, log, salvar_json, sem_acento
 # o Conde (posts do Instagram) saiu: os termos do Instagram não permitem coleta automática
 COLETORES = {"tenda": tenda, "shibata": shibata, "semar": semar, "maximo": maximo, "pao": paodeacucar}
 SO_ENCARTE = {"maximo"}  # não vende online: o preço vem só do encarte
+# se o site de um mercado travar, a coleta não pode prender o robô até o GitHub cancelar (2h30):
+# passado este tempo, o mercado travado usa a coleta anterior e o resto segue (normal é uns 40 min)
+LIMITE_COLETA_MIN = 75
 
 
 LOCAIS_CHAVES = [
@@ -141,10 +144,20 @@ def main():
             encs = []
         return produtos, encs
 
+    def usar_anterior(m, erro):
+        falhas.append(m)
+        relatorio["mercados"][m] = {"produtos": 0, "erro": erro[-700:]}
+        antigo = ler_json(DADOS / f"bruto_{m}.json")
+        if antigo:
+            log(f"{m}: usando a coleta anterior")
+            brutos[m] = antigo
+
     # os mercados são sites diferentes, então coletamos todos ao mesmo tempo
-    with ThreadPoolExecutor(max_workers=len(escolhidos) or 1) as pool:
-        tarefas = {pool.submit(coletar_um, m): m for m in escolhidos}
-        for t in as_completed(tarefas):
+    travou = []
+    pool = ThreadPoolExecutor(max_workers=len(escolhidos) or 1)
+    tarefas = {pool.submit(coletar_um, m): m for m in escolhidos}
+    try:
+        for t in as_completed(tarefas, timeout=LIMITE_COLETA_MIN * 60):
             m = tarefas[t]
             try:
                 brutos[m], encs = t.result()
@@ -153,12 +166,13 @@ def main():
                 relatorio["mercados"][m] = {"produtos": len(brutos[m]), "encartes": len(encs)}
             except Exception:
                 traceback.print_exc()
-                falhas.append(m)
-                relatorio["mercados"][m] = {"produtos": 0, "erro": traceback.format_exc()[-700:]}
-                antigo = ler_json(DADOS / f"bruto_{m}.json")
-                if antigo:
-                    log(f"{m}: usando a coleta anterior")
-                    brutos[m] = antigo
+                usar_anterior(m, traceback.format_exc())
+    except TempoEsgotado:
+        travou = [tarefas[t] for t in tarefas if not t.done()]
+        log(f"Atenção: {', '.join(travou)} travou (mais de {LIMITE_COLETA_MIN} min); seguindo sem esperar")
+        for m in travou:
+            usar_anterior(m, f"travou: passou de {LIMITE_COLETA_MIN} minutos sem terminar")
+    pool.shutdown(wait=False, cancel_futures=True)
     promos = ler_encartes.processar(encartes, brutos)
     aplicar_encartes(brutos, promos)
     for m in SO_ENCARTE & set(escolhidos):
@@ -171,8 +185,13 @@ def main():
     comparar.gerar(brutos, encartes, promos)
     if falhas:
         log(f"Atenção: falha na coleta de {', '.join(falhas)}")
-        if len(falhas) == len(escolhidos):
-            sys.exit(1)
+    codigo = 1 if falhas and len(falhas) == len(escolhidos) else 0
+    if travou:  # o mercado travado ainda está rodando: sai sem esperar por ele
+        sys.stdout.flush()
+        sys.stderr.flush()
+        os._exit(codigo)
+    if codigo:
+        sys.exit(codigo)
 
 
 if __name__ == "__main__":
