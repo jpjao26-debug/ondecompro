@@ -4,6 +4,7 @@ name: Robô de preços
 # Horário do GitHub é UTC: 10h, 15h e 21h UTC = 7h, 12h e 18h em Brasília.
 # (o GitHub às vezes começa alguns minutos atrasado em horários cheios)
 # Se o site de um mercado travar, a coleta segue sem ele depois de 75 min (coletor/rodar.py).
+# Atualizado em 17/12/2026: em 17/12 o GitHub deixou de rodar os horários agendados; reenviar registra de novo.
 on:
   schedule:
     - cron: "4 10,15,21 * * *"

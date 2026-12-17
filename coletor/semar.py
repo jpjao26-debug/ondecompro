@@ -26,17 +26,23 @@ DEPARTAMENTOS = {
     "3135630": "Padaria", "3135635": "Bebê", "3135629": "Especiais",
 }
 
+# cada busca desiste em 30 s: sem isso, uma resposta que nunca chega prendia o robô até o GitHub cancelar
 BUSCAR_JS = """
 async ([url]) => {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), 30000);
   try {
-    const r = await fetch(url);
+    const r = await fetch(url, {signal: ctl.signal});
     if (!r.ok) return {erro: r.status};
     return await r.json();
   } catch (e) {
     return {erro: String(e)};
+  } finally {
+    clearTimeout(t);
   }
 }
 """
+LIMITE_MIN = 55  # passou disso, desiste (o robô usa a coleta anterior do Semar e anota o motivo)
 
 
 def _abrir(p, janela=False):
@@ -108,9 +114,13 @@ def coletar(limite_paginas=None):
             if janela:
                 raise RuntimeError(f"Semar recusou a busca mesmo com o navegador aberto ({(r or {}).get('erro')})")
             log(f"Semar · busca recusada no modo invisível ({(r or {}).get('erro')}); abrindo o navegador minimizado")
+        comeco, falhou = time.time(), []
         for cid, nome in DEPARTAMENTOS.items():
             inicio, antes, paginas = 0, len(produtos), 0
             while True:
+                if time.time() - comeco > LIMITE_MIN * 60:
+                    nav.close()
+                    raise RuntimeError(f"Semar passou de {LIMITE_MIN} min (parou em {nome}, {len(produtos)} produtos)")
                 url = (f"{BUSCA}?brands=&categories=&tags=&sortField=_score&sortOrder=desc"
                        f"&search=&size=20&from={inicio}&categoryId={cid}")
                 j = None
@@ -121,6 +131,7 @@ def coletar(limite_paginas=None):
                     time.sleep(5 * (tentativa + 1))
                 if not j or "erro" in j:
                     log(f"Semar · {nome}: busca falhou em {inicio} ({(j or {}).get('erro')})")
+                    falhou.append(f"{nome} ({(j or {}).get('erro')})")
                     break
                 for h in j.get("hits") or []:
                     item = _produto(h, nome)
@@ -134,6 +145,8 @@ def coletar(limite_paginas=None):
                 time.sleep(PAUSA)
             log(f"Semar · {nome}: +{len(produtos) - antes} (total {len(produtos)})")
         nav.close()
+    if falhou:  # coleta pela metade faria produtos sumirem do app: melhor usar a anterior inteira
+        raise RuntimeError("Semar: busca falhou em " + ", ".join(falhou[:4]))
     return produtos
 
 
