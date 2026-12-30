@@ -405,21 +405,31 @@ def _tema_post(itens, nomes, ordem, usados):
     return None
 
 
-def gerar(itens, feed, snap, P):
-    """Gera as imagens, a página postar.html e dados/posts_hoje.json."""
+def gerar(itens, feed, snap, P, dia=None):
+    """Gera as imagens, a página postar.html e dados/posts_hoje.json.
+
+    Com dia= (a data de amanhã, na coleta da noite), gera os posts de amanhã com os preços de hoje em
+    dados/posts_amanha.json: assim os posts da manhã (9h e 11h) saem na hora mesmo que a primeira coleta
+    do dia só termine à tarde (decisão do usuário em 30/12/2026). A coleta do dia refaz os posts que faltam."""
     nomes = {m: v.get("nome", m) for m, v in (feed.get("mercados") or {}).items()}
-    hoje = feed["data"]
+    amanha = dia is not None
+    hoje = dia or feed["data"]
+    data_precos = feed["data"]
     dia = datetime.strptime(hoje, "%Y-%m-%d").toordinal()
     segunda = datetime.strptime(hoje, "%Y-%m-%d").weekday() == 0
     mapa = {i["k"]: i for i in itens}
     pasta = P.SITE / "compartilhar" / "posts"
     pasta.mkdir(parents=True, exist_ok=True)
-    for f in pasta.glob("*"):
-        if not f.name.startswith(hoje):
-            f.unlink()  # só ficam os posts do dia
+    if not amanha:
+        for f in pasta.glob("*"):
+            if not f.name.startswith(hoje):
+                f.unlink()  # só ficam os posts do dia
     # nada se repete por 7 dias: produtos já usados ficam de fora; produtos do dia, mercado e tema em rodízio
     hist = _historico(hoje)
     usados = set(_recentes(hist, hoje))
+    # posts deste mesmo dia já gerados numa coleta anterior (alguns já podem ter ido ao ar): os produtos deles
+    # também ficam de fora, para os posts que ainda faltam hoje não repetirem os que já saíram
+    usados |= set((ler_json(HISTORICO, {}).get(hoje) or {}).get("itens") or [])
     candidatos = []
     if segunda:
         candidatos.append(("ranking", _ranking(snap, nomes)))
@@ -454,8 +464,8 @@ def gerar(itens, feed, snap, P):
     for tipo, dados in candidatos:
         if not dados:
             continue
-        dados["sub"] = f"Preços de {hoje[8:10]}/{hoje[5:7]}/{hoje[:4]} · Ubatuba"
-        dados["data_curta"] = f"{hoje[8:10]}/{hoje[5:7]}"
+        dados["sub"] = f"Preços de {data_precos[8:10]}/{data_precos[5:7]}/{data_precos[:4]} · Ubatuba"
+        dados["data_curta"] = f"{data_precos[8:10]}/{data_precos[5:7]}"
         dados["nomes"] = nomes
         dados["cores"] = {m: v.get("cor") for m, v in (feed.get("mercados") or {}).items()}
         base = f"{hoje}-{tipo}"
@@ -466,9 +476,17 @@ def gerar(itens, feed, snap, P):
         post = {"id": base, "tipo": tipo, "hora": HORAS.get(tipo, 12), "legenda": dados["legenda"], "link": dados["link"],
                 "imagem": f"compartilhar/posts/{base}.jpg", "vertical": f"compartilhar/posts/{base}-vertical.jpg",
                 "story": f"compartilhar/posts/{base}-story.jpg"}
-        if _video(pasta / f"{base}-story.jpg", pasta / f"{base}-tiktok.mp4"):  # topo e pé livres (botões do TikTok)
+        if not amanha and _video(pasta / f"{base}-story.jpg", pasta / f"{base}-tiktok.mp4"):  # topo e pé livres (botões do TikTok)
             post["video"] = f"compartilhar/posts/{base}-tiktok.mp4"
         posts.append(post)
+    if amanha:
+        salvar_json(DADOS / "posts_amanha.json", {"data": hoje, "posts": posts})
+        try:  # o robô que só posta (postar.yml) lê do site
+            salvar_json(P.SITE / "dados" / "posts_amanha.json", {"data": hoje, "posts": posts})
+        except Exception as e:
+            log(f"Posts de amanhã: não consegui copiar para o site ({e})")
+        log(f"Posts de amanhã ({hoje}): {', '.join(p['tipo'] for p in posts) or 'nenhum'}")
+        return posts
     try:  # vídeo do TikTok do dia (4 telas); nunca pode derrubar os posts
         from . import video_tiktok
         v = video_tiktok.gerar(itens, feed, nomes, hoje, dia, pasta, P.SITE.parent, P, _lista_ofertas, _produto_video)

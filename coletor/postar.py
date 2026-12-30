@@ -185,6 +185,12 @@ def main():
     pacote = ler_json(DADOS / "posts_hoje.json", {})
     agora = agora_br()
     if pacote.get("data") != agora.strftime("%Y-%m-%d"):
+        # a coleta de hoje ainda não terminou: usa os posts que a coleta de ontem à noite deixou prontos para hoje
+        reserva = ler_json(DADOS / "posts_amanha.json", {})
+        if reserva.get("data") == agora.strftime("%Y-%m-%d"):
+            log("Redes: a coleta de hoje ainda não terminou; usando os posts preparados ontem à noite")
+            pacote = reserva
+    if pacote.get("data") != agora.strftime("%Y-%m-%d"):
         log("Redes: os posts gerados não são de hoje; nada a postar")
         _status("posts_hoje.json não é de hoje", data_posts=pacote.get("data"), qtd=len(pacote.get("posts", [])))
         _guardar_estado()

@@ -687,6 +687,14 @@ def gerar(itens, feed, hist):
         posts.gerar(itens, feed, snap, sys.modules[__name__])
     except Exception as e:
         log(f"Posts do dia: não consegui gerar ({e})")
+    try:  # coleta da noite: já deixa prontos os posts de amanhã cedo (9h e 11h saem na hora)
+        from datetime import datetime, timedelta
+        from .comum import agora_br
+        if agora_br().hour >= 18 and feed["data"] == agora_br().strftime("%Y-%m-%d"):
+            amanha = (datetime.strptime(feed["data"], "%Y-%m-%d") + timedelta(days=1)).strftime("%Y-%m-%d")
+            posts.gerar(itens, feed, snap, sys.modules[__name__], dia=amanha)
+    except Exception as e:
+        log(f"Posts de amanhã: não consegui gerar ({e})")
     try:  # páginas de preço por produto (para o Google)
         from . import precos_seo
         paginas.update(precos_seo.gerar(itens, feed, sys.modules[__name__]))

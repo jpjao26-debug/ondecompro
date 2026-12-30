@@ -735,6 +735,14 @@ function telaInicio() {
   if (FEED.data && FEED.data < hojeISO && (new Date(hojeISO) - new Date(FEED.data)) > 36 * 3600e3) {
     partes.push(`<div class="aviso">Os preços são de ${esc(FEED.atualizado)}. A coleta de hoje ainda não rodou.</div>`);
   }
+  // mercado sem atualizar há mais de 3 dias sai do app (coletor/rodar.py) e volta sozinho quando atualizar
+  const fora = Object.values(FEED.fora || {});
+  if (fora.length) {
+    const nomes = fora.map((f) => `o <b>${esc(f.nome)}</b>`), datas = fora.map((f) => esc(f.desde));
+    const juntar = (l) => l.length > 1 ? l.slice(0, -1).join(", ") + " e " + l[l.length - 1] : l[0];
+    const quem = juntar(nomes), varios = fora.length > 1;
+    partes.push(`<div class="aviso">${quem[0].toUpperCase() + quem.slice(1)} ${varios ? "estão" : "está"} fora do app por enquanto: os preços ${varios ? "deles" : "dele"} não atualizam desde ${juntar(datas)}.</div>`);
+  }
   partes.push(heroHTML());
   const conta = (n) => `<b data-contar="${n}">${n.toLocaleString("pt-BR")}</b>`;
   const chips = Object.entries(FEED.totais || {}).map(([m, n]) => `<span class="chip-info">${esc(nomeMercado(m))}: ${conta(n)} ${soEncarte(m) ? "ofertas" : "produtos"}</span>`).join("");

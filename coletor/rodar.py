@@ -7,6 +7,7 @@ import os
 import sys
 import traceback
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as TempoEsgotado, as_completed
+from datetime import datetime
 from pathlib import Path
 
 import hashlib
@@ -21,6 +22,10 @@ SO_ENCARTE = {"maximo"}  # não vende online: o preço vem só do encarte
 # se o site de um mercado travar, a coleta não pode prender o robô até o GitHub cancelar (2h30):
 # passado este tempo, o mercado travado usa a coleta anterior e o resto segue (normal é uns 40 min)
 LIMITE_COLETA_MIN = 75
+# decisão do usuário (30/12/2026): mercado que passa de 3 dias sem atualizar sai do app
+# (preço velho mostrado como se fosse de hoje engana quem vai ao mercado); volta sozinho na primeira coleta boa
+DIAS_SEM_ATUALIZAR = 3
+ULTIMA_COLETA = DADOS / "ultima_coleta.json"  # quando cada mercado foi coletado com sucesso pela última vez
 
 
 LOCAIS_CHAVES = [
@@ -144,9 +149,21 @@ def main():
             encs = []
         return produtos, encs
 
+    ultima = ler_json(ULTIMA_COLETA, {})
+    fora = {}
+
     def usar_anterior(m, erro):
         falhas.append(m)
         relatorio["mercados"][m] = {"produtos": 0, "erro": erro[-700:]}
+        quando = ultima.get(m)
+        if quando and m not in SO_ENCARTE:
+            dias = (agora_br().replace(tzinfo=None) - datetime.strptime(quando, "%Y-%m-%d %H:%M")).total_seconds() / 86400
+            if dias > DIAS_SEM_ATUALIZAR:
+                desde = f"{quando[8:10]}/{quando[5:7]}"
+                log(f"{m}: sem atualizar desde {desde} (mais de {DIAS_SEM_ATUALIZAR} dias); fica fora do app")
+                relatorio["mercados"][m]["fora_do_app"] = f"sem atualizar desde {desde}"
+                fora[m] = desde
+                return
         antigo = ler_json(DADOS / f"bruto_{m}.json")
         if antigo:
             log(f"{m}: usando a coleta anterior")
@@ -162,6 +179,8 @@ def main():
             try:
                 brutos[m], encs = t.result()
                 encartes += encs
+                if brutos[m] and m not in SO_ENCARTE:
+                    ultima[m] = agora_br().strftime("%Y-%m-%d %H:%M")
                 log(f"{m}: {len(brutos[m])} produtos")
                 relatorio["mercados"][m] = {"produtos": len(brutos[m]), "encartes": len(encs)}
             except Exception:
@@ -182,6 +201,8 @@ def main():
         relatorio["mercados"].setdefault(m, {})["ofertas_do_encarte"] = len(brutos.get(m) or [])
     # relatório da coleta (vai junto com o histórico para o GitHub: dá para ver o que falhou sem abrir o Actions)
     salvar_json(DADOS / "relatorio_coleta.json", relatorio)
+    salvar_json(ULTIMA_COLETA, ultima)
+    comparar.FORA = {m: {"nome": comparar.MERCADOS.get(m, {}).get("nome", m), "desde": d} for m, d in fora.items()}
     comparar.gerar(brutos, encartes, promos)
     if falhas:
         log(f"Atenção: falha na coleta de {', '.join(falhas)}")

@@ -14,6 +14,9 @@ MERCADOS = {
     "pao": {"nome": "Pão de Açúcar", "cor": "#3c8d2f", "obs": "preço de Retire na loja · Rua Guarani (Barra da Lagoa)"},
 }
 
+# mercados que estão fora do app por estar sem atualizar (rodar.py preenche): {m: {"nome", "desde"}}
+FORA = {}
+
 # ---------------------------------------------------------------- tamanho / unidade
 
 _UNID = r"(kg|g|gr|mg|l|lt|litro|litros|ml|un|unid|unidades)"
@@ -443,6 +446,7 @@ def montar(brutos, encartes, promos_encarte=None):
         "atualizado": agora_br().strftime("%d/%m/%Y %H:%M"),
         "data": data,
         "mercados": {m: v for m, v in MERCADOS.items() if m in brutos},
+        "fora": {m: v for m, v in FORA.items() if m not in brutos},
         "totais": {m: sum(1 for p in v if p.get("disponivel", True)) for m, v in brutos.items()},
         "comparaveis": len(comparaveis),
         "mais_baratos": [i["k"] for i in mais_baratos[:60]],

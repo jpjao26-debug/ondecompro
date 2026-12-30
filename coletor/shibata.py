@@ -113,7 +113,11 @@ def _filtrar(route):
 
 
 def _escolher_ubatuba(pg):
-    pg.goto(LOJA + "/", wait_until="domcontentloaded", timeout=90000)
+    resp = pg.goto(LOJA + "/", wait_until="domcontentloaded", timeout=90000)
+    # desde 18/12/2026 o site responde 403 para servidores na nuvem (proteção da Amazon na frente do site):
+    # o robô não tenta passar por ela; avisa na hora e o app fica com a coleta anterior
+    if resp is not None and resp.status in (401, 403, 429):
+        raise RuntimeError(f"Shibata: o site bloqueou o acesso do robô (erro {resp.status}); nada foi coletado")
     pg.wait_for_timeout(5000)
     for texto in ("continuar e fechar",):
         try:

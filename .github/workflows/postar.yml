@@ -4,7 +4,7 @@ name: Postar nas redes
 # decidida em 07/12/2026: 9h, 11h, 13h, 15h, 18h e 20h em Brasília (12, 14, 16, 18, 21 e 23h UTC).
 # Não coleta preços: lê os posts que o robô de preços já publicou no site (dados/posts_hoje.json).
 # Cada post tem a hora a partir da qual pode ir ao ar; o que já foi postado fica em dados/postagens.json.
-# Atualizado em 17/12/2026 (registra de novo os horários no GitHub).
+# Atualizado em 30/12/2026: de manhã, se a coleta do dia ainda não terminou, usa os posts preparados na coleta da noite.
 on:
   schedule:
     - cron: "7 12,14,16,18,21,23 * * *"
@@ -43,6 +43,10 @@ jobs:
             || curl -fsSL "https://ondecomproubatuba.com.br/dados/posts_hoje.json?v=$(date +%s)" -o dados/posts_hoje.json \
             || echo "ainda não há posts publicados"
           head -c 300 dados/posts_hoje.json || true
+          # posts de hoje preparados pela coleta de ontem à noite (usados se a coleta de hoje ainda não terminou)
+          git show FETCH_HEAD:dados/posts_amanha.json > dados/posts_amanha.json 2>/dev/null \
+            || curl -fsSL "https://ondecomproubatuba.com.br/dados/posts_amanha.json?v=$(date +%s)" -o dados/posts_amanha.json \
+            || rm -f dados/posts_amanha.json
 
       - name: Postar
         run: |

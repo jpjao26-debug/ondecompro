@@ -42,6 +42,18 @@ async ([url]) => {
   }
 }
 """
+# Desde 14/12/2026 a busca do Semar devolve produtos falsos (ids 999000…, todos a R$ 9,99, "store0")
+# quando um robô pede além de ~1.000 itens de um departamento. Isso é uma proteção do site:
+# o robô não tenta passar por ela; para na hora e o app fica com a coleta anterior.
+def _isca(j):
+    if "searchId" not in j or "suggestedHits" in j:
+        return True
+    for h in (j.get("hits") or [])[:5]:
+        if str(h.get("id", "")).startswith("999000") or str(h.get("_id", "")).startswith("store0:"):
+            return True
+    return False
+
+
 LIMITE_MIN = 55  # passou disso, desiste (o robô usa a coleta anterior do Semar e anota o motivo)
 
 
@@ -133,6 +145,10 @@ def coletar(limite_paginas=None):
                     log(f"Semar · {nome}: busca falhou em {inicio} ({(j or {}).get('erro')})")
                     falhou.append(f"{nome} ({(j or {}).get('erro')})")
                     break
+                if _isca(j):
+                    nav.close()
+                    raise RuntimeError(f"Semar: o site mandou produtos falsos (proteção contra robôs) em {nome}, "
+                                       f"depois de {inicio} itens; nada disso foi usado")
                 for h in j.get("hits") or []:
                     item = _produto(h, nome)
                     if item and item["id"] not in vistos:
